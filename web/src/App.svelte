@@ -135,7 +135,7 @@
   </section>
 {:else}
   <main class={{preview}} style:width={size+'px'} style:height={size/ratio+'px'} style:font-size={size/67+'px'}
-    style:--mint={display.accent} style:--bg={display.background} style:--pad={display.surface}
+    style:--highlight={display.accent} style:--bg={display.background} style:--pad={display.surface}
     style:--button-icon={display.iconSize/20+'em'} style:--button-label={display.fontSize/20+'em'}>
     <header>
       <LayoutGrid class="brand"/><h1>Macro Deck</h1>
@@ -144,10 +144,12 @@
         {#if home?.enabled}<button aria-pressed={!!isHome} onclick={()=>screen='home'}><House/>Home</button>{/if}
       </nav>
       <div class="tools">
-        <span class={['connection',{offline:!online}]}>{online?'Connected':'Reconnecting'}</span>
-        {#if lab}<span class="mode"><PencilRuler/>{lab.edit?'Editing':'Test mode'}</span>
-        {:else if !deck.live}<span class="mode"><FlaskConical/>Dry run</span>
-        {:else}<span class="live-badge">Live</span>{/if}
+        <div class={['connection',{offline:!online}]} role="status">
+          {#if !online}Reconnecting
+          {:else if lab}<span class="mode"><PencilRuler/>{lab.edit?'Editing':'Test mode'}</span>
+          {:else if !deck.live}<span class="mode"><FlaskConical/>Dry run</span>
+          {:else}<span class="live-badge">Live</span>{/if}
+        </div>
         <button title="Calibrate display" aria-label="Calibrate display" aria-pressed={preview} onclick={()=>ruler=!ruler}><Ruler/></button>
         <button class="edit-tool" title="Edit the layout in a separate window" aria-label="Edit layout" onclick={()=>settings('layout')}><PencilRuler/><span>Edit UI</span></button>
         <button title="Settings" aria-label="Settings" onclick={()=>settings('general')}><Settings2/></button>
@@ -171,7 +173,7 @@
                   <div class="source"><AudioLines/>Spotify</div>
                   <div class="song" aria-live="polite">
                     <strong>{mediaResult?mediaResult.message||message[mediaResult.status]:player?.available?player.title||'No track playing':'No active session'}</strong>
-                    <span>{player?.available?player.artist||player.playback:'Open Spotify on this PC'}</span>
+                    {#if player?.available}<span>{player.artist||player.playback}</span>{/if}
                   </div>
                   <div class="transport">
                     <button disabled={!online||!player?.available||lab?.edit} aria-label="Previous track" onclick={()=>run('media:previous')}><SkipBack/></button>

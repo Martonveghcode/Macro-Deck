@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {ChevronUp,ChevronDown,Plus,Trash2,Eye,EyeOff,ShieldCheck,Link2,Unlink} from '@lucide/svelte'
+  import {ChevronUp,ChevronDown,Plus,Trash2,Eye,EyeOff,Link2,Unlink} from '@lucide/svelte'
   import {api} from './api'
   import {ordered,statusLabel,optionsFor,type Device,type HomeOptions,type Connection} from './model'
   import ActionPicker from './ActionPicker.svelte'
@@ -29,21 +29,20 @@
   }
 </script>
 <section class="box">
-  <div class="row"><div><h3>Home Assistant</h3><p>{server}</p></div><span class={['status',{ok:status==='connected'}]}>{statusLabel[status]}</span></div>
-  <label class="switcher">Show Home and enable controls<input type="checkbox" bind:checked={home.enabled}/></label>
+  <div class="row"><span class="server-address">{server}</span><span class={['status',{ok:status==='connected'}]}>{statusLabel[status]}</span></div>
+  <label class="switcher">Enable Home<input type="checkbox" bind:checked={home.enabled}/></label>
   <div class="row">
     <button class="subtle" onclick={()=>pair=!pair}><Link2/>{status==='unpaired'?'Connect with token':'Replace token'}</button>
     {#if status!=='unpaired'}<button disabled={busy} class="plain" onclick={()=>connect(true)}><Unlink/>Forget on PC</button>{/if}
   </div>
   {#if pair}
     <label>Home Assistant access token<input type="password" autocomplete="off" placeholder="Paste an existing token" bind:value={token}/></label>
-    <p>Pairing applies immediately. Windows protects the token for your account. The server uses HTTP on your local network.</p>
+    <p>Pairing takes effect immediately.{server.startsWith('http:')?' This HTTP connection is unencrypted.':''}</p>
     <button class="primary" disabled={!token||busy} onclick={()=>connect()}>Verify and connect</button>
   {/if}
   {#if notice}<p role="status">{notice}</p>{/if}
 </section>
 <h3>Shortcuts</h3>
-<p>Combine existing devices and scenes. Edits stay on this PC.</p>
 {#each home.presets as p,i}
   <section class="box">
     <div class="row"><h4>Shortcut {i+1}</h4>{#if p.original}<button class="plain" onclick={()=>p.steps=[p.original!]}>Restore action</button>{/if}</div>
@@ -59,7 +58,6 @@
   </section>
 {/each}
 <h3>Devices and scenes</h3>
-<p>Rename, hide or move a control within its group. Unavailable devices reconnect automatically.</p>
 {#each ['light','cover','scene'] as group}
   {const groupList=$derived(list.filter(d=>group==='light'?/^(light|switch)\./.test(d.id):group==='scene'?/^(scene|script)\./.test(d.id):d.id.startsWith('cover.')))}
   {#if groupList.length}
@@ -68,9 +66,9 @@
       {#each groupList as d,i (d.id)}
         <div class="device-row">
           <div class="field-stack">
-            <input aria-label={'Name for '+d.name} value={home.names[d.id]||''} placeholder={d.name} maxlength="24"
+            <input aria-label={'Name for '+d.name} value={home.names[d.id]||''} placeholder={d.name} title={d.id} maxlength="24"
               oninput={e=>{if(e.currentTarget.value)home.names[d.id]=e.currentTarget.value;else delete home.names[d.id]}}/>
-            <small>{d.id} · {d.state==='unavailable'?'Unavailable':home.hidden.includes(d.id)?'Hidden':'Shown'}</small>
+            {#if d.state==='unavailable'||home.hidden.includes(d.id)}<small>{d.state==='unavailable'?'Unavailable':'Hidden'}</small>{/if}
           </div>
           <button class="small" aria-label={'Move up '+d.name} disabled={!i} onclick={()=>shift(list.indexOf(d),list.indexOf(groupList[i-1])-list.indexOf(d))}><ChevronUp/></button>
           <button class="small" aria-label={'Move down '+d.name} disabled={i===groupList.length-1} onclick={()=>shift(list.indexOf(d),list.indexOf(groupList[i+1])-list.indexOf(d))}><ChevronDown/></button>
@@ -80,4 +78,3 @@
     </section>
   {/if}
 {/each}
-<p class="row"><ShieldCheck/>Macro Deck never edits the Home Assistant configuration.</p>

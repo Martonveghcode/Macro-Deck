@@ -53,7 +53,7 @@ func init() {
 
 // Coordinates use a fixed reference canvas. The browser scales all dimensions together.
 func DefaultDisplay() *Display {
-	d := &Display{Accent: "#78e1c4", Surface: "#202329", Background: "#101215", Radius: 20, Gap: 14, IconSize: 48, FontSize: 21}
+	d := &Display{Accent: "#58a6ff", Surface: "#161b22", Background: "#0d1117", Radius: 6, Gap: 14, IconSize: 48, FontSize: 21}
 	for i := range 16 {
 		d.Tiles = append(d.Tiles, Rect{X: (i % 4) * 231, Y: (i / 4) * 173, Width: 231, Height: 173, Shape: "default"})
 	}

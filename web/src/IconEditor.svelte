@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {ImagePlus,RotateCcw,Move,Trash2} from '@lucide/svelte'
+  import {ImagePlus,RotateCcw,Trash2} from '@lucide/svelte'
   import {icons,clamp,type Macro} from './model'
   import {compress,frame} from './picture'
   import Photo from './Photo.svelte'
@@ -53,7 +53,7 @@
       <label class="slider"><span>Vertical</span><input aria-label="Vertical" type="range" min="-100" max="100" bind:value={p.y}/><output>{p.y}</output></label>
     </div>
   </div>
-  <div class="row"><small><Move/> Drag to frame · {(p.data.length*.75/1024).toFixed(1)} KB WebP</small>
+  <div class="row"><small>WebP · {(p.data.length*.75/1024).toFixed(1)} KB</small>
     <button class="plain" onclick={()=>macro.picture=frame(p!.data)}><RotateCcw/>Reset frame</button>
   </div>
 {:else}
@@ -61,14 +61,12 @@
     <label>Icon<select bind:value={macro.icon}>{#each Object.keys(icons) as icon}<option value={icon}>{icon}</option>{/each}</select></label>
     <label>Icon color<input type="color" bind:value={macro.color}/></label>
   </div>
-  <small>Import a picture from this PC. Large images are resized to at most 384 pixels and compressed locally.</small>
 {/if}
 <style>
   .field-row .subtle{flex:none}
   .framing{display:flex;align-items:center;gap:22px}
-  .framing .crop{--photo-size:100%;width:136px;aspect-ratio:1;cursor:grab;touch-action:none;border:1px dashed #7b8b97;border-radius:4px;background:#14171c;overflow:hidden}
+  .framing .crop{--photo-size:100%;width:136px;aspect-ratio:1;cursor:grab;touch-action:none;border:1px dashed var(--muted);border-radius:4px;background:var(--bg);overflow:hidden}
   .framing .crop:active{cursor:grabbing}
   .framing .slider{grid-template-columns:66px minmax(66px,1fr) 40px;gap:10px}
-  .row small :global(svg){vertical-align:middle}
   @media(max-width:550px){.framing{flex-direction:column}.framing .field-stack{width:100%}}
 </style>
