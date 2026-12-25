@@ -1,0 +1,127 @@
+?   	macrodeck	[no test files]
+?   	macrodeck/cmd/importdeck	[no test files]
+?   	macrodeck/cmd/macrodeck	[no test files]
+=== RUN   TestRegistry
+--- PASS: TestRegistry (0.00s)
+=== RUN   TestRejectInvalid
+--- PASS: TestRejectInvalid (0.01s)
+=== RUN   TestActionBoundaries
+--- PASS: TestActionBoundaries (0.00s)
+=== RUN   FuzzParse
+=== RUN   FuzzParse/seed#0
+--- PASS: FuzzParse (0.00s)
+    --- PASS: FuzzParse/seed#0 (0.00s)
+PASS
+ok  	macrodeck/internal/config	2.206s
+=== RUN   TestBothLayers
+--- PASS: TestBothLayers (0.00s)
+=== RUN   TestActualBackup
+--- PASS: TestActualBackup (0.00s)
+PASS
+ok  	macrodeck/internal/keyweft	2.032s
+=== RUN   TestRouting
+=== RUN   TestRouting/demo-simulated
+=== RUN   TestRouting/media:toggle-simulated
+=== RUN   TestRouting/media:previous-success
+=== RUN   TestRouting/demo-success
+=== RUN   TestRouting/media:next-failed
+2026/12/25 16:23:21 WARN action failed id=media:next run=1 reason=unavailable
+--- PASS: TestRouting (0.00s)
+    --- PASS: TestRouting/demo-simulated (0.00s)
+    --- PASS: TestRouting/media:toggle-simulated (0.00s)
+    --- PASS: TestRouting/media:previous-success (0.00s)
+    --- PASS: TestRouting/demo-success (0.00s)
+    --- PASS: TestRouting/media:next-failed (0.00s)
+=== RUN   TestBoundedTimeoutAndCancellation
+=== RUN   TestBoundedTimeoutAndCancellation/timeout
+=== RUN   TestBoundedTimeoutAndCancellation/cancelled
+--- PASS: TestBoundedTimeoutAndCancellation (0.30s)
+    --- PASS: TestBoundedTimeoutAndCancellation/timeout (0.30s)
+    --- PASS: TestBoundedTimeoutAndCancellation/cancelled (0.00s)
+PASS
+ok  	macrodeck/internal/macros	2.725s
+=== RUN   TestDelegateLifetime
+--- PASS: TestDelegateLifetime (0.00s)
+=== RUN   TestControlDispatch
+--- PASS: TestControlDispatch (0.00s)
+=== RUN   TestSessionManager
+    spotify_windows_test.go:26: Windows session manager subscribed; Spotify available=false, playback=
+--- PASS: TestSessionManager (0.01s)
+=== RUN   TestFilter
+--- PASS: TestFilter (0.00s)
+PASS
+ok  	macrodeck/internal/media	2.293s
+=== RUN   TestValidation
+--- PASS: TestValidation (0.07s)
+=== RUN   TestStreamReconnectAndShutdown
+--- PASS: TestStreamReconnectAndShutdown (0.00s)
+=== RUN   TestConcurrentRequests
+--- PASS: TestConcurrentRequests (0.01s)
+PASS
+ok  	macrodeck/internal/server	2.487s
+=== RUN   TestFanoutAndResync
+--- PASS: TestFanoutAndResync (0.00s)
+=== RUN   TestBoundedSubscriptions
+--- PASS: TestBoundedSubscriptions (0.00s)
+PASS
+ok  	macrodeck/internal/state	1.770s
+=== RUN   TestNativeLayoutsAndUnicode
+--- PASS: TestNativeLayoutsAndUnicode (0.00s)
+=== RUN   TestNativeProbe
+=== RUN   TestNativeProbe/executable
+=== RUN   TestNativeProbe/file
+--- PASS: TestNativeProbe (0.30s)
+    --- PASS: TestNativeProbe/executable (0.18s)
+    --- PASS: TestNativeProbe/file (0.11s)
+=== RUN   TestCancelledInputDoesNothing
+--- PASS: TestCancelledInputDoesNothing (0.00s)
+PASS
+ok  	macrodeck/internal/windows	2.184s
+?   	macrodeck/tests/sandbox/probe	[no test files]
+1340 800 {
+  aspect: 1.675,
+  padW: 216.953125,
+  padH: 158.453125,
+  rows: 4,
+  cols: 4,
+  clipped: [],
+  fits: true
+}
+960 573 {
+  aspect: 1.6749836387434556,
+  padW: 155.390625,
+  padH: 113.484375,
+  rows: 4,
+  cols: 4,
+  clipped: [],
+  fits: true
+}
+1024 520 {
+  aspect: 1.675,
+  padW: 141.015625,
+  padH: 102.984375,
+  rows: 4,
+  cols: 4,
+  clipped: [],
+  fits: true
+}
+800 480 {
+  aspect: 1.675008996630353,
+  padW: 129.53125,
+  padH: 94.59375,
+  rows: 4,
+  cols: 4,
+  clipped: [],
+  fits: true
+}
+1920 1080 {
+  aspect: 1.675,
+  padW: 292.875,
+  padH: 213.90625,
+  rows: 4,
+  cols: 4,
+  clipped: [],
+  fits: true
+}
+Passed isolated media metadata, state and control fixture
+Passed touch success and failure, SSE reset and reconnect, calibration, layout and idle stream checks in Chromium 145.0.7632.6

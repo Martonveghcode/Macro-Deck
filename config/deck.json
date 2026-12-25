@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "port": 8765,
+  "live": false,
+  "timeoutMs": 5000,
+  "workers": 3,
+  "profile": "Main",
+  "macros": [
+    {
+      "id": "gmail",
+      "label": "Gmail",
+      "icon": "mail",
+      "color": "#ff8986",
+      "action": {
+        "type": "website",
+        "value": "https://mail.google.com/mail/u/0/#inbox"
+      }
+    },
+    {
+      "id": "docs",
+      "label": "Docs",
+      "icon": "file-text",
+      "color": "#81afff",
+      "action": {
+        "type": "website",
+        "value": "https://docs.google.com/document/u/0/"
+      }
+    },
+    {
+      "id": "sheets",
+      "label": "Sheets",
+      "icon": "sheet",
+      "color": "#6ddcb0",
+      "action": {
+        "type": "website",
+        "value": "https://docs.google.com/spreadsheets/u/0/"
+      }
+    },
+    {
+      "id": "slides",
+      "label": "Slides",
+      "icon": "presentation",
+      "color": "#ffcb70",
+      "action": {
+        "type": "website",
+        "value": "https://docs.google.com/presentation/u/0/?ec=wgc-slides-[module]-goto"
+      }
+    },
+    {
+      "id": "classroom",
+      "label": "Classroom",
+      "icon": "graduation-cap",
+      "color": "#68d9c6",
+      "action": {
+        "type": "website",
+        "value": "https://classroom.google.com/u/1/?pli=1"
+      }
+    },
+    {
+      "id": "anki",
+      "label": "Anki",
+      "icon": "brain",
+      "color": "#c19afa",
+      "action": {
+        "type": "executable",
+        "value": "C:\\Users\\marto\\AppData\\Local\\AnkiProgramFiles\\.venv\\Scripts\\ankiw.exe"
+      }
+    },
+    {
+      "id": "github",
+      "label": "GitHub",
+      "icon": "code-xml",
+      "color": "#d6dcf3",
+      "action": {
+        "type": "website",
+        "value": "https://github.com"
+      }
+    },
+    {
+      "id": "zen",
+      "label": "Zen Browser",
+      "icon": "orbit",
+      "color": "#fcad83",
+      "action": {
+        "type": "executable",
+        "value": "C:\\Program Files\\Zen Browser\\zen.exe"
+      }
+    },
+    {
+      "id": "youtube",
+      "label": "YouTube",
+      "icon": "play",
+      "color": "#ff777d",
+      "action": {
+        "type": "website",
+        "value": "https://www.youtube.com/feed/subscriptions"
+      }
+    },
+    {
+      "id": "chess",
+      "label": "Chess.com",
+      "icon": "chess-knight",
+      "color": "#b3dc80",
+      "action": {
+        "type": "website",
+        "value": "https://www.chess.com/home"
+      }
+    },
+    {
+      "id": "monkeytype",
+      "label": "Monkeytype",
+      "icon": "keyboard",
+      "color": "#ffce6d",
+      "action": {
+        "type": "website",
+        "value": "https://monkeytype.com"
+      }
+    },
+    {
+      "id": "finance",
+      "label": "Finance",
+      "icon": "chart",
+      "color": "#ad9bff",
+      "action": {
+        "type": "website",
+        "value": "https://finance.yahoo.com"
+      }
+    }
+  ],
+  "slots": [
+    "gmail",
+    "docs",
+    "sheets",
+    "slides",
+    "classroom",
+    "anki",
+    "github",
+    "zen",
+    "youtube",
+    "chess",
+    "monkeytype",
+    "finance",
+    "",
+    "",
+    "",
+    ""
+  ]
+}

@@ -1,0 +1,23 @@
+File: server.test.exe
+Build ID: C:\Users\marto\AppData\Local\Temp\go-build1752114410\b001\server.test.exe2026-12-25 16:16:06.5715967 +0100 CET
+Type: alloc_space
+Time: 2026-12-25 16:16:13 CET
+Showing nodes accounting for 584.12MB, 74.05% of 788.86MB total
+Dropped 85 nodes (cum <= 3.94MB)
+Showing top 15 nodes out of 88
+      flat  flat%   sum%        cum   cum%
+  113.52MB 14.39% 14.39%   121.02MB 15.34%  net/textproto.readMIMEHeader
+  107.03MB 13.57% 27.96%   107.03MB 13.57%  net/textproto.MIMEHeader.Set (inline)
+   67.52MB  8.56% 36.52%    67.52MB  8.56%  net/http.Header.Clone (inline)
+   33.50MB  4.25% 40.76%    33.50MB  4.25%  reflect.unsafe_New
+      33MB  4.18% 44.95%    74.01MB  9.38%  net/http.(*persistConn).roundTrip
+   31.51MB  3.99% 48.94%    49.01MB  6.21%  net/http.NewRequestWithContext
+      30MB  3.80% 52.75%       37MB  4.69%  net/http.(*Transport).getConn
+   26.50MB  3.36% 56.11%    26.50MB  3.36%  net/url.parse
+   25.01MB  3.17% 59.28%    92.52MB 11.73%  net/http.readRequestLimit
+      22MB  2.79% 62.06%   130.54MB 16.55%  net/http.(*conn).readRequest
+      21MB  2.66% 64.73%   113.02MB 14.33%  net/http.(*persistConn).readLoop
+   20.50MB  2.60% 67.33%   133.52MB 16.93%  macrodeck/internal/server.(*Server).start
+   19.50MB  2.47% 69.80%    19.50MB  2.47%  context.withCancel (inline)
+      19MB  2.41% 72.21%       19MB  2.41%  bytes.Clone (inline)
+   14.50MB  1.84% 74.05%    14.50MB  1.84%  net/http.newTransferWriter

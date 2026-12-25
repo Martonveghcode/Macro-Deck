@@ -1,0 +1,8 @@
+/work/
+/outputs/
+/web/node_modules/
+/web/dist/
+**/__pycache__/
+tests/sandbox/*.exe
+tests/sandbox/*.done
+*.local.json

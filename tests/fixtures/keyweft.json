@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "active": 1,
+  "profiles": [
+    {"name":"Inactive","bindings":{}},
+    {"name":"Fixture","lights":{},"bindings":{
+      "10":{"type":"website","value":"https://example.org/test#abc"},
+      "11":{"type":"executable","value":"C:\\Test\\test.exe"},
+      "12":{"type":"file","value":"C:\\Test\\notes.txt"}
+    },"hypershift":{"bindings":{"10":{"type":"text","value":"café 🌍"}}}}
+  ]
+}
