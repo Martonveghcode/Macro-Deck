@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 from time import perf_counter as clock
 from urllib.parse import urlsplit
 import psutil
@@ -40,11 +41,11 @@ def stop(proc):
         raise RuntimeError(f'{proc.args[0]} exited with code {code}')
 
 class Deck:
-    def __init__(self, path=None):
+    def __init__(self, path):
         self.start = clock()
         # Always use the reference deck or a disposable probe profile.
         # A saved personal profile may enable live actions or use different slots.
-        self.proc = spawn([EXE, '-open=false','-stdio','-config',path or ROOT/'config'/'deck.json'])
+        self.proc = spawn([EXE, '-open=false','-stdio','-config',path])
         self.mode = self.proc.stdout.readline().strip().split(' | ')
         self.url = self.proc.stdout.readline().strip()
         self.address = urlsplit(self.url)
@@ -62,6 +63,16 @@ class Deck:
 
 @contextlib.contextmanager
 def deck(path=None, live=False):
+    if path is None:
+        # Isolate benchmark runs from the shipping live default and personal settings.
+        (ROOT/'work').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT/'work') as folder:
+            path = Path(folder)/'benchmark.local.json'
+            profile = json.loads((ROOT/'config'/'deck.json').read_text(encoding='utf-8'))
+            path.write_text(json.dumps(dict(profile, live=False)), encoding='utf-8')
+            with deck(path, live=live) as app:
+                yield app
+        return
     app = Deck(path)
     try:
         if ('LIVE' if live else 'DRY RUN') not in app.mode:

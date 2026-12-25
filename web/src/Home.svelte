@@ -1,10 +1,10 @@
 <script lang="ts">
-  import {LampDesk,Sunset,Power,Lightbulb,Blinds,ArrowUp,ArrowDown,Square,SlidersHorizontal,Sparkles,ChevronRight,CloudOff,Sun,Palette} from '@lucide/svelte'
-  import {friendly,ordered,statusLabel,type HomeOptions,type Connection} from './model'
+  import {LampDesk,Sunset,Power,Lightbulb,Blinds,ArrowUp,ArrowDown,Square,Sparkles,CloudOff,Sun,Palette} from '@lucide/svelte'
+  import {friendly,ordered,type HomeOptions,type Connection} from './model'
   import type {Result} from './api'
-  let {options,connection,feedback,online,run,configure}:{
+  let {options,connection,feedback,online,run}:{
     options:HomeOptions,connection?:Connection,feedback:Record<string,Result>,online:boolean,
-    run:(id:string,cmd:string)=>void,configure:()=>void
+    run:(id:string,cmd:string)=>void
   }=$props()
   const status=$derived(connection?.status||'unpaired')
   const disabled=$derived(!online||status!=='connected')
@@ -25,12 +25,9 @@
 <div class="house">
   <div class="section-title">
     <h2>Shortcuts</h2>
-    <button class="home-state" onclick={configure} aria-label="Home Assistant settings">
-      <i class={status}></i>Home Assistant · {statusLabel[status]}<SlidersHorizontal/>
-    </button>
   </div>
   {#if disabled}
-    <button class="notice" onclick={configure}><CloudOff/>{status==='connecting'?'Connecting to your home…':'Home controls are offline. Open connection settings.'}<ChevronRight/></button>
+    <div class="notice" role="status"><CloudOff/>{status==='connecting'?'Connecting to your home…':'Home controls are offline.'}</div>
   {/if}
   <section class="cards presets" aria-label="Shortcuts">
     {#each options.presets as p,i}
@@ -38,7 +35,7 @@
       {const original=$derived(p.original&&p.steps[0]===p.original&&p.steps.length===1)}
       <button class="device preset" disabled={disabled||!p.steps.length||result('preset/'+i)?.status==='running'} onclick={()=>run('home:preset/'+i,'preset/'+i)}>
         <span class="glyph"><Icon/></span>
-        <span><strong>{p.name}</strong><small>{subtitle('preset/'+i,original?p.description||'1 action':!p.steps.length?'Assign in Settings':p.steps.length===1?'1 action':p.steps.length+' actions')}</small></span>
+        <span><strong>{p.name}</strong><small>{subtitle('preset/'+i,original?p.description||'1 action':!p.steps.length?'Unassigned':p.steps.length===1?'1 action':p.steps.length+' actions')}</small></span>
       </button>
     {/each}
   </section>
@@ -111,13 +108,11 @@
 
 <style>
   .house{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--control-line) transparent;padding:0 .4em .5em 0;overscroll-behavior:contain}
-  .section-title,.home-state,.value,.actions,.power,.range,.notice{display:flex;align-items:center;gap:.55em}
+  .section-title,.value,.actions,.power,.range,.notice{display:flex;align-items:center;gap:.55em}
   .section-title{justify-content:space-between;margin:1.04em 0 .58em}
   .section-title:first-child{margin-top:0}
   h2{font-size:1.08em;letter-spacing:-.02em}
-  .home-state,small{font-size:.8em;color:var(--muted)}
-  .home-state{padding:.32em .2em}
-  i{width:.56em;height:.56em;background:var(--warning);border-radius:50%}i.connected{background:var(--success)}
+  small{font-size:.8em;color:var(--muted)}
   .notice{background:#bb800922;color:var(--warning);padding:.7em;border-radius:.3em;margin-bottom:.6em;width:100%}
   .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75em}
   .covers{grid-template-columns:repeat(2,minmax(0,1fr))}

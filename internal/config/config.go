@@ -91,7 +91,7 @@ func (d Deck) Validate() error {
 	if err := d.validateOptions(); err != nil {
 		return err
 	}
-	if d.Version != 1 || d.Port < 1024 || d.Port > 65535 || d.Workers < 1 || d.Workers > 8 || d.Timeout < 100 || d.Timeout > 30000 || len(d.Slots) != 16 || len(d.Macros) > 128 || !title(d.Profile) {
+	if d.Version != 1 || d.Port < 1024 || d.Port > 65535 || d.Workers < 1 || d.Workers > 8 || d.Timeout < 100 || d.Timeout > 30000 || len(d.Macros) > 128 || !title(d.Profile) {
 		return errors.New("check version, port, workers, timeoutMs, profile and slot count")
 	}
 	ids := make(map[string]bool)

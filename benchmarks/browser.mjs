@@ -8,7 +8,7 @@ try {
   for await(const line of createInterface({input:process.stdin})) {
     if(line==='stop') break
     await page.goto(line,{waitUntil:'domcontentloaded'})
-    await page.waitForSelector('.connection:not(.offline)')
+    await page.waitForSelector('.board .pad:enabled')
     if(await page.locator('.pad').count()!==12) throw new Error('incomplete deck')
     console.log(browser.version())
   }

@@ -3,7 +3,7 @@
   display:grid; grid-template-rows:64px minmax(0,1fr) auto; background:var(--bg); color:var(--text);
   height:100%; width:100%; font-size:15px;
 }
-.studio header,.studio footer,.studio .row,.studio .field-row,.studio .device-row,.studio .step-row,.studio .options,.studio .right{
+.studio header,.studio footer,.studio .row,.studio .field-row,.studio .options,.studio .right{
   display:flex; align-items:center; gap:12px;
 }
 .studio header,.studio footer{background:var(--inset);padding:0 22px;gap:10px}
@@ -44,7 +44,6 @@
 .studio .status{color:var(--warning);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:7px;text-transform:capitalize}
 .studio .status::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
 .studio .status.ok{color:var(--success)}
-.studio .server-address{font-family:Consolas,monospace;font-size:14px;overflow-wrap:anywhere;min-width:0}
 .studio details{font-size:13px;color:var(--muted)}
 .studio summary{cursor:pointer;color:var(--highlight)}
 .studio details .path{padding-top:6px}
@@ -60,19 +59,41 @@
 .studio .slider{display:grid;grid-template-columns:85px 1fr 30px;gap:15px;align-items:center}
 .studio .slider input{margin:0;padding:0;min-height:24px;cursor:pointer}
 .studio output{text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
-.studio .device-row{gap:4px}.studio .device-row .field-stack{gap:0}
-.studio .mode-group,.studio .shape-row,.studio .mini{display:grid;gap:7px}
-.studio .mode-group{grid-template-columns:1fr 1fr;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
-.studio .options{justify-content:space-between;margin-bottom:19px}
-.studio .options label{flex-direction:row;align-items:center;gap:8px;cursor:pointer}
-.studio .mini{grid-template-columns:repeat(4,minmax(0,1fr))}
-.studio .mini button,.studio .shape-row button{background:var(--panel);border:1px solid var(--line);padding:6px 9px;min-height:41px;font-size:13px;gap:7px;min-width:0}
+.studio .field-row,.studio .row,.studio .options,.studio .layout-options,.studio .shape-row{flex-wrap:wrap}
+.studio .field-row label,.studio .options label{flex:0 1 auto}
+.studio :is(select,input[type=color],input[type=number]){width:fit-content;max-width:100%}
+.studio input[type=color]{width:58px;padding:3px}
+.studio input[type=number]{width:96px}
+.studio input[aria-label="Button label"]{width:min(100%,210px)}
+.studio .field-row:has(label){align-items:flex-end}
+.studio .button-editor{gap:12px;padding:15px 17px}
+.studio .button-editor>button{justify-self:start}
+.studio .add-options{grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:10px}
+.studio .add-options .link-row{margin:0;border:1px solid var(--control-line);background:var(--control);font-size:13px;gap:8px}
+.studio .button-editor :is(select,input:not([type=range])){min-height:34px;padding-block:5px}
+.studio .button-editor input[type=url]{max-width:52ch}
+.studio .button-editor :is(.framing,.row){max-width:510px}
+.studio .button-editor .row{justify-content:flex-start}
+.studio .button-editor .plain{padding:0 6px}
+.studio .button-editor .field-row{gap:10px 16px}
+.studio .button-editor .field-row select{max-width:100%}
+.studio .button-editor :is(.subtle,.small,.plain){min-height:34px}
+.studio .mode-group,.studio .shape-row,.studio .layout-options{display:flex;align-items:center;gap:6px}
+.studio .layout-options{gap:12px 18px;justify-content:space-between}
+.studio .mode-group{padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.studio .mode-group button{min-height:32px;padding:0 9px;font-size:13px;gap:6px}
+.studio .options label{flex-direction:row;align-items:center;gap:7px;cursor:pointer}
+.studio .options button{min-height:34px;padding:0 10px;font-size:13px}
+.studio .options button[aria-pressed=true]{color:var(--highlight);border-color:var(--highlight);background:var(--selection)}
+.studio .mini{display:grid;grid-template-columns:repeat(var(--cols),minmax(75px,132px));gap:6px;overflow-x:auto;padding-bottom:3px}
+.studio .mini button,.studio .shape-row button{background:var(--panel);border:1px solid var(--line);padding:5px 8px;min-height:35px;font-size:13px;gap:7px;min-width:0}
+.studio .mini button{justify-content:flex-start;padding-inline:11px}
 .studio .mini button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .studio .mini button.unused{border-style:dashed;background:var(--bg);color:var(--muted)}
-.studio .mini button:nth-child(n+17){grid-column:span 2;color:var(--secondary)}
+.studio .mini .widget{color:var(--secondary)}
 .studio .mini button.chosen,.studio .shape-row button[aria-pressed=true]{border:1px solid var(--highlight);background:var(--selection);color:var(--highlight)}
-.studio .shape-row{grid-template-columns:repeat(5,minmax(0,1fr))}
-.studio .shape-row button{flex-direction:column;text-transform:capitalize;padding:10px 4px;font-size:12px}
+.studio .shape-row button{flex-direction:column;padding:8px;min-width:70px;font-size:12px}
+.studio .shape-row button svg{height:21px;width:21px}
 .studio .shape-row i{width:30px;height:21px;border:1.5px solid currentColor;display:block}
 .studio .shape-row i.default{border-radius:4px}.studio .shape-row i.round{border-radius:8px}
 .studio .shape-row i.pill{border-radius:20px}.studio .shape-row i.circle{border-radius:50%;width:21px}
@@ -94,10 +115,11 @@
   .studio .box{padding:14px}
 }
 @media(max-width:520px){
+  .studio .mini{grid-template-columns:repeat(var(--cols),minmax(42px,1fr))}
+  .studio .mini button{justify-content:center;padding-inline:4px}
   .studio .mini span{display:none}
   .studio footer{flex-wrap:wrap;padding:9px 14px}
   .studio footer div{flex-basis:100%}
   .studio .field-row,.studio .options{flex-wrap:wrap;gap:8px}
-  .studio .field-row>*{min-width:100px}
-  .studio .device-row .small{width:31px}
+  .studio .field-row>*{max-width:100%}
 }

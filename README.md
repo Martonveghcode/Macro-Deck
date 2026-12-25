@@ -1,27 +1,29 @@
 # Macro Deck for Windows
 
-Macro Deck is a local, touchscreen-first dashboard. The Go executable contains the Svelte interface, a generic dry-run example deck, and the Win32 and Windows Runtime adapters. It runs as a normal user on Windows x64. No Node installation, Spotify account setup, helper service, database, or administrator access is required to start it.
+Macro Deck is a local, touchscreen-first dashboard. The Go executable contains the Svelte interface, a generic example deck, and the Win32 and Windows Runtime adapters. It runs as a normal user on Windows x64. No Node installation, Spotify account setup, helper service, database, or administrator access is required to start it.
 
 ## Start and stop
 
 1. Double-click **[Launch.cmd](Launch.cmd)** or **outputs/MacroDeck.exe**. Both use the same local profile. Keep the console open. Macro Deck opens a tab in your default browser. If the tab does not open, use the whole private link from the console, including the fragment after `#`.
-2. Check the dashboard badge. A new profile starts in **Dry run**. Populated buttons simulate actions. Green feedback confirms a simulation or successful request, red indicates failure. Tap a running button again to request cancellation.
-3. Choose **Home** for lighting and curtain controls. Choose **Main** to return. The ruler handles physical size, **Edit UI** opens a second window, the sliders icon opens **Settings**, and the last icon toggles fullscreen.
+2. New decks start with **live actions enabled**. A saved profile keeps its previous mode. Use **Settings → General** to change it. Green feedback confirms a simulation or successful request, red indicates failure. Tap a running button again to request cancellation.
+3. Choose **Home** for lighting and curtain controls. Choose **Main** to return. The sliders icon opens **Settings**.
 4. To stop the backend, press **Ctrl+C** in the console. Closing a tab leaves the backend running. Each launch creates a new key. Keep it private and use the fresh link after restarting.
 
 The server listens on 127.0.0.1. It requests port 8765 and tries 8766 if the default is busy. The console lists the address in use. Run `scripts\launch.ps1 -NoOpen` for manual navigation, or pass `-Config` and a trusted JSON file. The executable also accepts `-config PATH` and `-open=false`.
 
 ## Edit and test on this PC
 
-**Edit UI** opens **Layout lab** in a temporary window. Allow pop-ups for the local address if prompted. Place the two windows side by side. Keep the dashboard tab open during the edit. The preview affects that tab. Other clients see saved changes immediately.
+Choose **Settings → Layout** and place the settings window beside the dashboard. Allow pop-ups for the local address if prompted. Changes appear in the paired tab as you work. Other clients see saved changes immediately.
 
-- **Edit UI** lets you select a tile in either window. Drag a button, the clock or Spotify onto another tile to swap places. With **Touch resize** on, drag the highlighted top-left or bottom-right corner on the dashboard. The neighboring tiles can shrink to make room. Use the width and height fields for finer adjustments. Dimensions use a 1294 × 692 reference canvas. The editor keeps tiles inside it and prevents overlap.
-- **Test taps** simulates success or failure on the dashboard without dispatching the actions. Turn on **Simulate a failed action** to preview an error. The preview ends when you close Settings.
+- **Arrange** lets you select a button, the clock or Spotify in either window. Drag a tile to swap places or use **Touch resize** and drag a highlighted corner. Width and height use a 1294 × 692 reference canvas.
+- Turn **Snap to grid** off to move and resize tiles independently, including overlapping them. Grid guides and empty cells disappear. Use **Buttons** to fill an empty slot. Turning snapping back on aligns overlapping tiles to cells.
+- With snapping on, choose **Edit grid**. Drag a blue divider on the dashboard to adjust neighboring columns or rows. You can also focus a divider and press arrow keys. Set 1–9 columns and 1–8 rows, then choose **Apply grid**. Keep enough cells for assigned buttons. The two sidebar widgets have separate positions.
+- **Test taps** simulates success or failure on the paired dashboard. Turn on **Simulate a failed action** to check error feedback. Normal operation resumes when you leave this mode.
 - **Buttons** lets you select a slot, change a label, icon or action, swap assignments with **Move button**, or remove a button. Tap a **+** on the normal dashboard for a website, Windows app (.exe), file, text or Home Assistant action. Use the Windows picker for a new file or executable. A Home button can target a shortcut, light, curtain or existing scene.
-- **Appearance** controls colors, spacing, corner radius, icon and label size, labels, empty slots, the clock face, time format and Spotify panel. **Layout lab** sets each tile's shape separately. Hiding a tile preserves its size and location.
-- **General** includes the profile name, live execution, integration choices, port, parallel actions and timeout. A port change takes effect on restart. The Home Assistant section has device order, visibility, labels and shortcut actions.
+- **Appearance** controls colors, spacing, corner radius, icon and label size, labels, empty slots, the clock face, time format and Spotify panel. **Layout** sets the shape and background of each button, clock or Spotify panel. Select **Transparent** to hide the panel. Hiding a tile preserves its size and location.
+- **General** includes the profile name, live execution, integration choices, port, parallel actions and timeout. A port change takes effect on restart. The Home Assistant section has the enable switch and local credential controls.
 
-Undo and redo work until you save. **Save changes** writes the profile and updates open dashboards. **Done** closes the window. **Discard & close** drops only the unsaved draft. Credential changes apply immediately. **Reset layout** restores default positions, sizes and shapes. **Reset appearance** preserves tile geometry.
+Undo and redo work until you save. **Save changes** writes the profile and updates open dashboards. **Done** closes the window. **Discard & close** drops only the unsaved draft. Credential changes apply immediately. **Reset layout** restores even cell sizes and sidebar positions at the current grid dimensions. **Reset appearance** preserves tile geometry.
 
 The first save creates `%LOCALAPPDATA%\MacroDeck\deck.local.json`. Subsequent saves keep the previous version beside it with a **.bak** suffix. To restore, stop Macro Deck, copy the current file somewhere safe, then replace it with its backup. When started with an explicit config path the editor writes that file. The [sample deck](config/deck.json) contains only public example websites. The development launcher edits a separate dry-run profile in work.
 
@@ -31,6 +33,8 @@ The first save creates `%LOCALAPPDATA%\MacroDeck\deck.local.json`. Subsequent sa
 In **Settings → Buttons**, select a tile and choose **Import image**. The browser decodes PNG, JPEG, WebP, BMP, GIF and supported AVIF files locally. The app saves only a compressed WebP copy with a maximum long edge of 384 pixels. The original stays on disk. A picture uses the first frame of an animated file.
 
 Drag the picture in the square or use **Horizontal** and **Vertical**. **Zoom** crops inside the frame. **Icon size** changes the size on the tile. Choose **Reset frame** to center the image again or remove it to return to a built-in symbol. Save when the preview looks right. If your local profile includes an `images` dictionary of named WebP data URLs, the editor also shows an app icon library.
+
+Choose **Shape → Fit to logo** to hide the label and tile and draw an edge along the transparent image outline. **Logo edge → Transparent** shows only the artwork. Use a PNG or WebP with a transparent background. An opaque screenshot will still look rectangular. **Copy AI prompt** copies a generic image preparation request to the clipboard. The app does not upload the image.
 
 ## Home Assistant
 
@@ -52,13 +56,13 @@ The PC connects only while Macro Deck is running. It loads the connection from `
 
 The optional `extra` list allows specific switches and automations. Lights, covers, scenes and scripts are discovered automatically. The optional `fallback` map routes a cover's open, stop or close request to an existing scene only when its entity reports unavailable. An offline device might still be unable to respond. Position controls return when the device reconnects. A successful response means Home Assistant accepted the request.
 
-Open **Settings → Home Assistant** to enable the Home tab, edit three shortcut sequences, rename and reorder devices, or hide controls. The app creates no devices or automations. Add a Home Assistant button to a main slot to run a shortcut, operate a device or activate a scene. Multi-step actions run in order with a minimum timeout of 25 seconds. If one fails, earlier actions may have already run.
+Open **Settings → Home Assistant** to enable the Home tab or manage credentials. The app creates no devices or automations. Add a Home Assistant button to a main slot to run a shortcut, operate a device or activate a scene. Multi-step actions run in order with a minimum timeout of 25 seconds. If one fails, earlier actions may have already run.
 
-The toolbar shows the local connection. The Home tab shows the separate Home Assistant status. The backend subscribes to state changes through WebSocket and uses REST for service calls. The Windows account stores the protected session in `%LOCALAPPDATA%\MacroDeck\home.dpapi`. To pair, use **Connect with token** or **Replace token** and supply an existing Home Assistant access token. **Forget on PC** removes the local credential. Revoke a session through Home Assistant separately if needed. The optional `MACRODECK_HA_TOKEN` environment variable overrides the saved credential at startup. Windows DPAPI protects the stored session for the current Windows user. Prefer HTTPS. HTTP is unencrypted and should be used only on a trusted network. Neither credentials nor the full state registry are published to the dashboard.
+Connection status appears under **Settings → General**. The backend subscribes to state changes through WebSocket and uses REST for service calls. The Windows account stores the protected session in `%LOCALAPPDATA%\MacroDeck\home.dpapi`. To pair, use **Connect with token** or **Replace token** and supply an existing Home Assistant access token. **Forget on PC** removes the local credential. Revoke a session through Home Assistant separately if needed. The optional `MACRODECK_HA_TOKEN` environment variable overrides the saved credential at startup. Windows DPAPI protects the stored session for the current Windows user. Prefer HTTPS. HTTP is unencrypted and should be used only on a trusted network. Neither credentials nor the full state registry are published to the dashboard.
 
-## Enable real actions deliberately
+## Live actions and dry run
 
-Review your configured targets. Open **Settings → General → Enable live actions**, select **Save changes**, confirm, then choose **Done**. Look for **Live** on the dashboard. The console shows the mode at startup. The saved mode persists between launches. Turn the same switch off and save to return to dry run. Test mode only affects its paired dashboard tab and does not cancel already running commands.
+The console shows the mode at startup. To simulate all commands, switch off **Settings → General → Enable live actions** and save. To enable them again, review the targets, turn the switch on, save and confirm. Saved actions are available with General, Appearance and Home Assistant settings open. Buttons and Arrange reserve dashboard taps for editing. Test taps affects only the paired tab. Changing modes leaves any previously dispatched actions running.
 
 Web addresses open through their Windows association. An executable starts directly with its parent folder as working directory and no supplied arguments. A file uses the associated open verb, which can run code for some file types. Only configure trusted local paths. Success means Windows accepted the launch. The app does not force focus, wait for a website to load or kill a launched program when an action times out.
 
@@ -68,7 +72,7 @@ Spotify metadata comes from Windows Global System Media Transport Controls. Open
 
 ## Physical preview
 
-Use the ruler button in the header. Hold a physical ruler to the screen and adjust the line to **50 mm**. Choose **Apply preview**. Macro Deck calculates the width of an 8.7-inch diagonal at 67:40 from your measured pixels per millimetre. The calibration is stored for that browser origin. Repeat it after changing monitor, zoom or scaling. If the preview cannot fit, a warning appears and the deck shrinks to fit. Enlarge the window or use fullscreen for a true-size preview. Use **Fit window** to return. The target is landscape. The frontend measures the available viewport and aligns its local clock to minute boundaries.
+Open **Settings → Appearance → Display calibration**. Hold a physical ruler to the screen and adjust the line to **50 mm**. Choose **Apply size**. Macro Deck calculates the width of an 8.7-inch diagonal at 67:40 from your measured pixels per millimetre. The calibration is stored for that browser origin. Repeat it after changing monitor, zoom or scaling. If the preview cannot fit, a warning appears and the deck shrinks to fit. Enlarge the window or use browser fullscreen for a true-size preview. Use **Fit window** to return. The target is landscape. The frontend measures the available viewport and aligns its local clock to minute boundaries.
 
 ## JSON reference
 

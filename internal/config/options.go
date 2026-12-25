@@ -9,14 +9,18 @@ import (
 )
 
 type Rect struct {
-	X      int    `json:"x"`
-	Y      int    `json:"y"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Shape  string `json:"shape"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+	Shape   string `json:"shape"`
+	Surface string `json:"surface,omitempty"`
 }
 type Display struct {
 	Tiles      []Rect `json:"tiles"`
+	Columns    []int  `json:"columns"`
+	Rows       []int  `json:"rows"`
+	Free       bool   `json:"free"`
 	Accent     string `json:"accent"`
 	Surface    string `json:"surface"`
 	Background string `json:"background"`
@@ -54,10 +58,12 @@ func init() {
 // Coordinates use a fixed reference canvas. The browser scales all dimensions together.
 func DefaultDisplay() *Display {
 	d := &Display{Accent: "#58a6ff", Surface: "#161b22", Background: "#0d1117", Radius: 6, Gap: 14, IconSize: 48, FontSize: 21}
+	d.Columns = []int{231, 231, 231, 231}
+	d.Rows = []int{173, 173, 173, 173}
 	for i := range 16 {
 		d.Tiles = append(d.Tiles, Rect{X: (i % 4) * 231, Y: (i / 4) * 173, Width: 231, Height: 173, Shape: "default"})
 	}
-	d.Tiles = append(d.Tiles, Rect{924, 0, 370, 392, "default"}, Rect{924, 392, 370, 300, "default"})
+	d.Tiles = append(d.Tiles, Rect{X: 924, Width: 370, Height: 392, Shape: "default"}, Rect{X: 924, Y: 392, Width: 370, Height: 300, Shape: "default"})
 	return d
 }
 func (d *Deck) Defaults() {
@@ -66,6 +72,10 @@ func (d *Deck) Defaults() {
 	}
 	if d.Display == nil {
 		d.Display = DefaultDisplay()
+	} else if d.Display.Columns == nil && d.Display.Rows == nil {
+		// Earlier profiles store only the individual rectangles.
+		base := DefaultDisplay()
+		d.Display.Columns, d.Display.Rows = base.Columns, base.Rows
 	}
 	if d.Home == nil {
 		d.Home = &Home{Enabled: true, Presets: []Preset{{Name: "Shortcut 1"}, {Name: "Shortcut 2"}, {Name: "Shortcut 3"}}}
@@ -82,19 +92,49 @@ func (d *Deck) Defaults() {
 		}
 	}
 }
+func tracksFit(tracks []int, minimum, remaining int) bool {
+	for _, size := range tracks {
+		if size < minimum || size > remaining {
+			return false
+		}
+		remaining -= size
+	}
+	return remaining == 0
+}
+
 func (d Deck) validateOptions() error {
+	count := 16
+	if v := d.Display; v != nil && (v.Columns != nil || v.Rows != nil) {
+		if !tracksFit(v.Columns, 100, 924) || !tracksFit(v.Rows, 84, 692) {
+			return errors.New("invalid grid dimensions")
+		}
+		count = len(v.Columns) * len(v.Rows)
+	}
+	if len(d.Slots) != count {
+		return errors.New("slot count does not match the grid")
+	}
 	if v := d.Display; v != nil {
-		if len(v.Tiles) != 18 || !color.MatchString(v.Accent) || !color.MatchString(v.Surface) || !color.MatchString(v.Background) || v.Radius < 0 || v.Radius > 80 || v.Gap < 0 || v.Gap > 32 || v.IconSize < 22 || v.IconSize > 80 || v.FontSize < 12 || v.FontSize > 32 {
+		if len(v.Tiles) != count+2 || !color.MatchString(v.Accent) || !color.MatchString(v.Surface) || !color.MatchString(v.Background) || v.Radius < 0 || v.Radius > 80 || v.Gap < 0 || v.Gap > 32 || v.IconSize < 22 || v.IconSize > 80 || v.FontSize < 12 || v.FontSize > 32 {
 			return errors.New("invalid display settings")
 		}
 		for i, t := range v.Tiles {
 			if t.X < 0 || t.Y < 0 || t.Width < 100 || t.Height < 84 || t.Width > 1294 || t.Height > 692 || t.X > 1294-t.Width || t.Y > 692-t.Height {
 				return fmt.Errorf("widget %d is outside the dashboard", i+1)
 			}
+			if t.Surface != "" && t.Surface != "transparent" && !color.MatchString(t.Surface) {
+				return errors.New("invalid tile background")
+			}
 			switch t.Shape {
+			case "logo":
+				if i >= count {
+					return errors.New("fit to logo requires a button")
+				}
 			case "default", "pill", "square", "round", "circle":
 			default:
 				return errors.New("unrecognized widget shape")
+			}
+			if v.Free {
+				continue
 			}
 			for _, other := range v.Tiles[:i] {
 				if t.X < other.X+other.Width && other.X < t.X+t.Width && t.Y < other.Y+other.Height && other.Y < t.Y+t.Height {
