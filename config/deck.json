@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "profile": "Main",
+  "live": false,
+  "port": 8765,
+  "workers": 3,
+  "timeoutMs": 5000,
+  "macros": [
+    {
+      "id": "search",
+      "label": "Search",
+      "icon": "globe",
+      "color": "#84c9ff",
+      "action": {
+        "type": "website",
+        "value": "https://duckduckgo.com/"
+      }
+    },
+    {
+      "id": "wiki",
+      "label": "Wikipedia",
+      "icon": "book",
+      "color": "#f2f4f6",
+      "action": {
+        "type": "website",
+        "value": "https://www.wikipedia.org/"
+      }
+    },
+    {
+      "id": "maps",
+      "label": "Maps",
+      "icon": "globe",
+      "color": "#77dfbb",
+      "action": {
+        "type": "website",
+        "value": "https://www.openstreetmap.org/"
+      }
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "icon": "music",
+      "color": "#6de89b",
+      "action": {
+        "type": "website",
+        "value": "https://open.spotify.com/"
+      }
+    },
+    {
+      "id": "news",
+      "label": "News",
+      "icon": "file-text",
+      "color": "#ffa383",
+      "action": {
+        "type": "website",
+        "value": "https://news.ycombinator.com/"
+      }
+    },
+    {
+      "id": "library",
+      "label": "Library",
+      "icon": "book",
+      "color": "#dfb8ff",
+      "action": {
+        "type": "website",
+        "value": "https://www.gutenberg.org/"
+      }
+    },
+    {
+      "id": "learn",
+      "label": "Learn",
+      "icon": "graduation-cap",
+      "color": "#7fe3ec",
+      "action": {
+        "type": "website",
+        "value": "https://www.khanacademy.org/"
+      }
+    },
+    {
+      "id": "code",
+      "label": "Code",
+      "icon": "code-xml",
+      "color": "#f1f3f5",
+      "action": {
+        "type": "website",
+        "value": "https://developer.mozilla.org/"
+      }
+    },
+    {
+      "id": "photos",
+      "label": "Photos",
+      "icon": "camera",
+      "color": "#ffc06f",
+      "action": {
+        "type": "website",
+        "value": "https://unsplash.com/"
+      }
+    },
+    {
+      "id": "design",
+      "label": "Design",
+      "icon": "palette",
+      "color": "#f5a1d1",
+      "action": {
+        "type": "website",
+        "value": "https://www.figma.com/"
+      }
+    },
+    {
+      "id": "video",
+      "label": "Video",
+      "icon": "film",
+      "color": "#fda491",
+      "action": {
+        "type": "website",
+        "value": "https://vimeo.com/"
+      }
+    },
+    {
+      "id": "timer",
+      "label": "Timer",
+      "icon": "timer",
+      "color": "#83d5e8",
+      "action": {
+        "type": "website",
+        "value": "https://www.timeanddate.com/timer/"
+      }
+    }
+  ],
+  "slots": [
+    "search",
+    "wiki",
+    "maps",
+    "music",
+    "news",
+    "library",
+    "learn",
+    "code",
+    "photos",
+    "design",
+    "video",
+    "timer",
+    "",
+    "",
+    "",
+    ""
+  ]
+}
