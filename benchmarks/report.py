@@ -197,7 +197,7 @@ table(457,[193,53,92,80,CW-418],[('Elapsed time','Trials','Median ms','p95 ms','
 para(565,'Each trial started a new process. Timings include process creation and loopback setup. Startup excludes browser rendering, Spotify discovery and the Home Assistant handshake. Exit was measured from the stop command until the process returned.')
 heading(642,'Release scope')
 para(667,f'The {env["exe_bytes"]:,}-byte executable embeds the browser assets and the sample deck. It needs a browser and standard Windows components. Node.js, Go and the measurement tools are build or test dependencies only.')
-para(732,'The sample deck starts in dry run. The two live test routes launch only the dedicated marker program. The benchmark excludes physical Home Assistant devices, live Spotify commands and image editing.')
+para(732,'The benchmark uses a dry-run copy of the sample deck. The two live test routes launch only the dedicated marker program. The benchmark excludes physical Home Assistant devices, live Spotify commands and image editing.')
 newpage()
 
 # Idle behavior
@@ -374,15 +374,15 @@ para(752,'Tap an empty slot to add a button. You can import your own icon image,
 newpage()
 
 # New in the PC editor
-title('Editing the dashboard','Open Edit UI on the main toolbar to work in a separate window. The dashboard previews changes as you make them. Closing the editor ends the simulation.')
+title('Editing the dashboard','Open Settings and select Layout. The dashboard shows changes as you make them. Use Edit grid to change rows and columns or turn off Snap to grid for free placement.')
 image=ROOT/'work'/'Studio.png'
 if image.is_file():
     canvas.drawImage(str(image),L,H-137-315,width=322,height=315,preserveAspectRatio=True,anchor='c',mask='auto')
     x=L+340
-    label(x,152,'Layout lab',12,True,teal)
+    label(x,152,'Arrange',12,True,teal)
     para(176,'Drag a tile onto another to swap positions. Drag either highlighted corner to resize a tile. The same controls work for the clock and Spotify.',x=x,width=R-x)
     label(x,298,'Test taps',12,True,teal)
-    para(322,'Try the success and failure states without running a macro. An open preview protects the paired tab. Other tabs follow the saved execution mode.',x=x,width=R-x)
+    para(322,'Try the success and failure states without running a macro. Only the paired tab simulates taps in this mode. Other tabs follow the saved execution mode.',x=x,width=R-x)
 heading(500,'Saving a profile')
 para(526,'Use the plus sign in an empty slot to add a website, Windows application, file, text or Home Assistant command. The Windows file chooser authorizes new local file and application paths. The appearance panel controls colors, spacing, text and clock style.')
 para(600,'Save changes validates the draft and compares its revision against the current profile. A successful save updates the local file and publishes a new snapshot. The previous saved profile remains available as a backup. Discarding a draft leaves the last save in effect.')

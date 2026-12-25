@@ -21,7 +21,7 @@ func baseline(t *testing.T) Deck {
 }
 func TestRegistry(t *testing.T) {
 	d := baseline(t)
-	if d.Live || len(d.Macros) != 12 || d.Slots[12] != "" {
+	if !d.Live || len(d.Macros) != 12 || d.Slots[12] != "" {
 		t.Fatal("wrong shipping defaults")
 	}
 	pub, _ := json.Marshal(d.Layout())
@@ -31,6 +31,54 @@ func TestRegistry(t *testing.T) {
 		}
 	}
 }
+func TestGridProfiles(t *testing.T) {
+	d := baseline(t)
+	d.Defaults()
+	v := d.Display
+	v.Columns, v.Rows = nil, nil
+	v.Tiles[0].Width -= 7
+	if err := d.Validate(); err != nil {
+		t.Fatal("legacy profile rejected", err)
+	}
+	d.Defaults()
+	if len(v.Columns) != 4 || len(v.Rows) != 4 || v.Tiles[0].Width != 224 {
+		t.Fatal("migration changed existing layout")
+	}
+	d.Slots = d.Slots[:12]
+	v.Rows = []int{200, 230, 262}
+	v.Tiles = append(v.Tiles[:12], v.Tiles[16:]...)
+	v.Tiles[0].Shape = "logo"
+	v.Tiles[0].Surface = "#102030"
+	v.Tiles[12].Surface = "transparent"
+	v.Tiles[0].X = 17
+	if d.Validate() == nil {
+		t.Fatal("overlap accepted on grid")
+	}
+	v.Free = true
+	if err := d.Validate(); err != nil {
+		t.Fatal("valid free layout rejected", err)
+	}
+	for _, bad := range []func(*Display){
+		func(v *Display) { v.Rows = []int{1, 1, 690} },
+		func(v *Display) { v.Columns[0]++ },
+		func(v *Display) { v.Rows = nil },
+		func(v *Display) { v.Tiles = v.Tiles[:13] },
+		func(v *Display) { v.Tiles[0].Surface = "url(example)" },
+		func(v *Display) { v.Tiles[12].Shape = "logo" },
+		func(v *Display) { v.Tiles[2].X = 1294 },
+	} {
+		data, _ := json.Marshal(d)
+		copy, err := Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bad(copy.Display)
+		if copy.Validate() == nil {
+			t.Error("accepted invalid grid settings")
+		}
+	}
+}
+
 func TestRejectInvalid(t *testing.T) {
 	for _, mutate := range []func(*Deck){
 		func(d *Deck) { d.Version++ }, func(d *Deck) { d.Port = 0 }, func(d *Deck) { d.Workers = 0 },

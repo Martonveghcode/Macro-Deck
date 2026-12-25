@@ -1,0 +1,75 @@
+import {at,clamp,defaults,GRID_W,H,overlap,type Deck,type Display,type Rect} from './model'
+
+export type Tracks = Pick<Display,'columns'|'rows'>
+
+function equal(total:number,n:number){
+  const edge=(i:number)=>Math.round(i*total/n)
+  return Array.from({length:n},(_,i)=>edge(i+1)-edge(i))
+}
+
+export function dividers(sizes:number[]){
+  let start=0
+  return sizes.slice(0,-1).map(size=>start+=size)
+}
+
+export function slide(sizes:number[],index:number,delta:number,min:number){
+  const result=sizes.slice()
+  const combined=sizes[index]+sizes[index+1]
+  result[index]=clamp(sizes[index]+delta,min,combined-min)
+  result[index+1]=combined-result[index]
+  return result
+}
+
+function cells({columns,rows}:Tracks){
+  const xs=[0,...dividers(columns)],ys=[0,...dividers(rows)]
+  return rows.flatMap((height,r)=>columns.map((width,c)=>({x:xs[c],y:ys[r],width,height,shape:'default'})))
+}
+
+// A small vertical nudge shouldn't move a button to the end of its row.
+function readingOrder(tiles:Rect[],cols:number){
+  const byHeight=tiles.slice(0,-2).map((t,i)=>({t,i}))
+    .sort((a,b)=>(a.t.y+a.t.height/2)-(b.t.y+b.t.height/2))
+  const order:number[]=[]
+  for(let i=0;i<byHeight.length;i+=cols){
+    const row=byHeight.slice(i,i+cols).sort((a,b)=>a.t.x-b.t.x)
+    order.push(...row.map(cell=>cell.i))
+  }
+  return order
+}
+
+function sidebar(tiles:Rect[],reset=false){
+  const widgets=tiles.slice(-2)
+  if(!reset&&widgets.every(t=>t.x>=GRID_W)&&!overlap(widgets[0],widgets[1]))return widgets
+  return defaults().tiles.slice(-2).map((rect,i)=>at(widgets[i],rect))
+}
+
+// Dividers change geometry only. Keep the identity, style and visual order of swapped tiles.
+export function arrange(tiles:Rect[],tracks:Tracks){
+  const positions=cells(tracks)
+  const result=tiles.slice(0,-2)
+  readingOrder(tiles,tracks.columns.length).forEach((i,k)=>result[i]=at(tiles[i],positions[k]))
+  return [...result,...sidebar(tiles)]
+}
+
+export function resizeGrid(deck:Deck,cols:number,rows:number,reset=false){
+  const d=deck.display, count=cols*rows
+  if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||cols>9||rows<1||rows>8||deck.slots.filter(Boolean).length>count)return false
+  const tracks={
+    columns: !reset&&cols===d.columns.length?d.columns:equal(GRID_W,cols),
+    rows: !reset&&rows===d.rows.length?d.rows:equal(H,rows)
+  }
+  const order=reset?deck.slots.map((_,i)=>i):readingOrder(d.tiles,d.columns.length)
+  // Remove empty cells from the end first. Never drop an assigned action.
+  for(let i=order.length-1;i>=0&&order.length>count;i--)if(!deck.slots[order[i]])order.splice(i,1)
+  const positions=cells(tracks)
+  const buttons=positions.map((rect,i)=>i<order.length?at(d.tiles[order[i]],rect):rect)
+  deck.slots=positions.map((_,i)=>deck.slots[order[i]]||'')
+  d.tiles=[...buttons,...sidebar(d.tiles,reset)]
+  Object.assign(d,tracks)
+  return true
+}
+
+export function setFree(d:Display,free:boolean){
+  d.free=free
+  if(!free&&d.tiles.some((a,i)=>d.tiles.slice(0,i).some(b=>overlap(a,b))))d.tiles=arrange(d.tiles,d)
+}

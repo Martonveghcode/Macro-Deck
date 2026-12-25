@@ -1,3 +1,4 @@
+import { testGrid } from './grid.mjs'
 import { testStudio } from './studio.mjs'
 import { chromium } from '../web/node_modules/playwright/index.mjs'
 import { spawn } from 'node:child_process'
@@ -40,7 +41,8 @@ try {
   await page.goto(link,{waitUntil:'domcontentloaded'})
   await page.waitForSelector('.pad')
   assert.equal(new URL(page.url()).hash,'')
-  assert.equal(await page.locator('.mode').innerText(),'Dry run')
+  assert.deepEqual(await page.locator('header button').evaluateAll(nodes=>nodes.map(b=>b.ariaLabel||b.textContent.trim())),['Main','Home','Settings'])
+  assert.equal(await page.locator('header :is(h1,.mode,.connection,.live-badge)').count(),0)
   assert.equal(await page.locator('.pad').count(),12)
   assert.equal(await page.locator('.empty').count(),4)
   for(const [width,height] of [[1340,800],[960,573],[1024,520],[800,480],[1920,1080]]){
@@ -69,11 +71,19 @@ try {
   await pad.tap()
   await page.getByText('Dry run ✓').waitFor()
   await page.getByText('Dry run ✓').waitFor({state:'hidden'})
-  await page.locator('button[aria-label="Calibrate display"]').click()
-  await page.locator('input').fill('220')
-  await page.getByText('Apply preview').click()
+  const popup=page.waitForEvent('popup')
+  await page.getByRole('button',{name:'Settings',exact:true}).click()
+  const settings=await popup
+  settings.setDefaultTimeout(5000)
+  await settings.getByRole('button',{name:'Appearance'}).click()
+  await settings.getByLabel('Ruler width').fill('220')
+  await settings.getByText('Apply size').click()
+  await page.locator('main.preview').waitFor()
   const box=await page.locator('main').boundingBox()
   assert(Math.abs(box.width-220*25.4*8.7/50*67/Math.hypot(67,40))<.1)
+  await settings.getByText('Fit window').click()
+  await page.locator('main.preview').waitFor({state:'hidden'})
+  await settings.getByRole('button',{name:'Done',exact:true}).click()
   const before=urls.filter(x=>x==='/api/events').length
   await page.route('**/api/events',route=>route.abort('connectionreset'),{times:1})
   await page.reload({waitUntil:'domcontentloaded'})
@@ -128,6 +138,7 @@ try {
   await media.close()
   console.log('Passed isolated media metadata, state and control fixture')
   await testStudio(ctx,link,path)
+  await testGrid(ctx,link,path)
   await writeFile('reports/viewports-v2.csv','width,height,pad_width,pad_height,ratio,rows,columns,clipped\n'+rows.map(a=>a.join(',')).join('\n')+'\n')
   console.log('Passed touch success and failure, SSE reset and reconnect, calibration, layout and idle stream checks in Chromium',browser.version())
 } finally {

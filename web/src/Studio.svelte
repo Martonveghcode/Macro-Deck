@@ -4,7 +4,11 @@
     AppWindow,Globe,Folder,Type,Trash2,ArrowRightLeft,Clock3,AudioLines,PencilRuler,
     ChevronRight,MousePointer2,Save} from '@lucide/svelte'
   import {api,connect} from './api'
-  import {clone,defaults,geometry,icons,project,type Rect,type Deck,type Settings,type Macro,type Connection} from './model'
+  import {clone,defaults,geometry,icons,project,type Display,type Deck,type Settings,type Macro,type Connection} from './model'
+  import {resizeGrid,setFree} from './grid'
+  import TileStyle from './TileStyle.svelte'
+  import GridSettings from './GridSettings.svelte'
+  import Calibration from './Calibration.svelte'
   import HomeSettings from './HomeSettings.svelte'
   import ActionPicker from './ActionPicker.svelte'
   import IconEditor from './IconEditor.svelte'
@@ -14,7 +18,7 @@
   let info=$state<Settings>(),draft=$state<Deck>()
   let connection=$state<Connection>({status:'connecting',devices:[]})
   let base=$state(''),page=$state('general'),selected=$state(0),saved=$state(''),error=$state('')
-  let edit=$state(true),resize=$state(true),snap=$state(true),grid=$state(false),failure=$state(false)
+  let edit=$state(true),resize=$state(true),grid=$state(false),failure=$state(false)
   let saving=$state(false),picking=$state(false),moving=$state(false)
   let before=$state<string[]>([]),after=$state<string[]>([])
   let last='',lastChange=0
@@ -22,7 +26,7 @@
   const menu=[
     {id:'general',name:'General',icon:SlidersHorizontal},
     {id:'buttons',name:'Buttons',icon:LayoutGrid},
-    {id:'layout',name:'Layout lab',icon:PencilRuler},
+    {id:'layout',name:'Layout',icon:PencilRuler},
     {id:'style',name:'Appearance',icon:Palette},
     {id:'home',name:'Home Assistant',icon:House}
   ]
@@ -32,15 +36,19 @@
   const macro=$derived(draft?.macros.find(m=>m.id===draft?.slots[selected]))
   const tile=$derived(draft?.display.tiles[selected])
   const buttons=$derived(draft?project(draft):[])
-  const label=$derived(selected===16?'Clock':selected===17?'Spotify':macro?.label||'Slot '+(selected+1))
-  const shapes=['default','square','round','pill','circle']
+  const count=$derived(buttons.length)
+  const label=$derived(selected===count?'Clock':selected===count+1?'Spotify':macro?.label||'Slot '+(selected+1))
+  const savedDeck=$derived(base?JSON.parse(base) as Deck:undefined)
+  const pending=$derived(draft?.macros.filter(m=>{
+    const old=savedDeck?.macros.find(prev=>prev.id===m.id)
+    return !old||old.action.type!==m.action.type||old.action.value!==m.action.value||old.label!==m.label
+  }).map(m=>m.id)||[])
   const attached=!!window.opener
   const post=(data:unknown)=>{if(window.opener&&!window.opener.closed)window.opener.postMessage(clone(data),location.origin)}
   function go(where:string){
     page=where;moving=false;error='';saved=''
-    if(where==='layout'||where==='buttons')edit=true
-    if(where==='style')edit=false
-    if(where==='buttons'&&selected>15)selected=0
+    grid=false;edit=true
+    if(where==='buttons'&&selected>=count)selected=0
     const area=document.querySelector('.studio-content')
     if(area)area.scrollTop=0
   }
@@ -49,10 +57,13 @@
     const m=e.data
     if(m.type==='panel'){selected=m.selected;go(m.panel)}
     if(m.type==='select'){
-      if(page==='buttons'&&m.index<16)choose(m.index)
+      if(page==='buttons'&&m.index<count)choose(m.index)
       else{selected=m.index;if(page!=='layout')go('layout')}
     }
-    if(m.type==='tiles'){selected=m.index;draft.display.tiles=m.tiles}
+    if(m.type==='tiles'&&m.tiles.length===count+2){selected=m.index;draft.display.tiles=m.tiles}
+    if(m.type==='tracks'&&grid&&m.tiles.length===count+2){
+      Object.assign(draft.display,{columns:m.columns,rows:m.rows,tiles:m.tiles})
+    }
   }
   function track(snapshot:string){
     if(last&&last!==snapshot){
@@ -71,20 +82,27 @@
   }
   $effect(()=>{
     if(!draft)return
+    if(selected>=count+(page==='buttons'?0:2))selected=0
+    if(draft.display.free)grid=false
     track(JSON.stringify(draft))
     post({type:'preview',value:{profile:draft.profile,display:draft.display,home:draft.home,slots:buttons,
-      selected,edit,resize,snap,grid,failure,view:page==='home'?'home':'deck'}})
+      selected,pending,edit:page==='buttons'||(page==='layout'&&edit),resize,
+      grid:page==='layout'&&edit&&grid&&!draft.display.free,test:(page==='layout'&&!edit)||(!draft.live&&!!savedDeck?.live),
+      failure,view:page==='home'?'home':'deck'}})
   })
   function choose(i:number){
     if(!draft)return
-    if(moving&&selected<16&&i<16){
+    if(moving&&selected<count&&i<count){
       const ids=draft.slots
       ;[ids[selected],ids[i]]=[ids[i],ids[selected]]
+      const a=draft.display.tiles[selected],b=draft.display.tiles[i]
+      ;[a.shape,b.shape]=[b.shape,a.shape]
+      ;[a.surface,b.surface]=[b.surface,a.surface]
     }
     selected=i;moving=false
   }
   function add(kind:string){
-    if(!draft||selected>15)return
+    if(!draft||selected>=count)return
     const type=types.find(t=>t.id===kind)!
     const id='button-'+crypto.randomUUID().slice(0,12)
     draft.macros.push({id,label:type.name,icon:type.symbol,color:draft.display.accent,action:{type:kind,value:kind==='home'?'preset/0':''}})
@@ -92,6 +110,7 @@
   }
   function remove(m:Macro){
     if(!draft||!confirm('Remove “'+m.label+'” from this deck? You can undo before saving.'))return
+    if(tile){tile.shape='default';delete tile.surface}
     draft.slots[selected]='';draft.macros=draft.macros.filter(x=>x.id!==m.id)
   }
   function changeType(m:Macro,id:string){
@@ -115,7 +134,17 @@
     const w=axis==='width', diff=value-tile[axis]
     const anchor=(w?tile.x+tile.width===1294:tile.y+tile.height===692)?'nw':'se'
     const delta=anchor==='nw'?-diff:diff
-    draft.display.tiles=geometry(draft.display.tiles,selected,anchor,w?delta:0,w?0:delta,false)
+    draft.display.tiles=geometry(draft.display.tiles,selected,anchor,w?delta:0,w?0:delta,!draft.display.free,1)
+  }
+  function applyGrid(cols:number,rows:number,reset=false){
+    if(!draft)return
+    const id=draft.slots[selected],widget=selected-count
+    if(!resizeGrid(draft,cols,rows,reset))return
+    selected=widget>=0?draft.slots.length+widget:id?draft.slots.indexOf(id):0
+  }
+  function resetStyle(d:Display){
+    const {tiles,columns,rows,free}=d
+    Object.assign(d,defaults(),{tiles,columns,rows,free})
   }
   async function save(){
     if(!info||!draft||saving)return
@@ -125,7 +154,7 @@
     if(missing){error='Complete the label and target for '+(missing.label||'the selected button')+'.';return}
     const headers:Record<string,string>={'If-Match':String(info.revision)}
     if(data.live&&!JSON.parse(base).live){
-      if(!confirm('Enable real Windows launches, typing, Spotify controls and Home Assistant actions after closing settings?'))return
+      if(!confirm('Enable real Windows launches, typing, Spotify controls and Home Assistant actions when you save?'))return
       headers['X-Enable-Live']='confirmed'
     }
     saving=true
@@ -188,7 +217,11 @@
           <section class="box">
             <button class="link-row" onclick={()=>go('home')}><House/>Home Assistant<span class={['status',{ok:connection.status==='connected'}]}>{connection.status}</span><ChevronRight/></button>
             <label class="switcher"><span>Spotify controls</span><input type="checkbox" checked={!draft.display.hideMedia} onchange={e=>draft!.display.hideMedia=!e.currentTarget.checked}/></label>
-            <button class="link-row" onclick={()=>{selected=Math.max(0,draft!.slots.indexOf(''));go('buttons')}}><LayoutGrid/>Add a button<ChevronRight/></button>
+            {#if draft.slots.includes('')}
+              <button class="link-row" onclick={()=>{selected=draft!.slots.indexOf('');go('buttons')}}><LayoutGrid/>Add a button<ChevronRight/></button>
+            {:else}
+              <button class="link-row" onclick={()=>{go('layout');grid=!draft!.display.free}}><LayoutGrid/>Grid full · Adjust layout<ChevronRight/></button>
+            {/if}
           </section>
           <h3>Local server</h3>
           <section class="box">
@@ -204,21 +237,28 @@
           <HomeSettings bind:home={draft.home} {connection} server={info.server}/>
         {:else if page==='layout'||page==='buttons'}
           {#if page==='layout'}
-            <div class="mode-group">
-              <button aria-pressed={edit} onclick={()=>edit=true}><PencilRuler/>Edit UI</button>
-              <button aria-pressed={!edit} onclick={()=>edit=false}><MousePointer2/>Test taps</button>
-            </div>
-            {#if edit}
-              <div class="options">
-                <label><input type="checkbox" bind:checked={resize}/>Touch resize</label>
-                <label><input type="checkbox" bind:checked={snap}/>Snap to grid</label>
-                <label><input type="checkbox" bind:checked={grid}/>Show grid</label>
+            <div class="layout-options">
+              <div class="mode-group">
+                <button aria-pressed={edit} onclick={()=>edit=true}><PencilRuler/>Arrange</button>
+                <button aria-pressed={!edit} onclick={()=>{edit=false;grid=false}}><MousePointer2/>Test taps</button>
               </div>
-            {:else}
-              <label class="switcher">Simulate a failed action<input type="checkbox" bind:checked={failure}/></label>
+              {#if edit}
+                <div class="options">
+                  <label><input type="checkbox" bind:checked={resize} disabled={grid}/>Touch resize</label>
+                  <label><input type="checkbox" checked={!draft.display.free} onchange={e=>setFree(draft!.display,!e.currentTarget.checked)}/>Snap to grid</label>
+                  <button class="subtle" disabled={draft.display.free} aria-pressed={grid} onclick={()=>grid=!grid}><LayoutGrid/>{grid?'Done editing grid':'Edit grid'}</button>
+                </div>
+              {:else}
+                <label class="switcher">Simulate a failed action<input type="checkbox" bind:checked={failure}/></label>
+              {/if}
+            </div>
+            {#if grid}
+              {#key draft.display.columns.length+'x'+draft.display.rows.length}
+                <GridSettings display={draft.display} minimum={draft.slots.filter(Boolean).length} apply={applyGrid}/>
+              {/key}
             {/if}
           {/if}
-          <div class="mini" aria-label="Select a slot">
+          <div class="mini" style:--cols={draft.display.columns.length} aria-label="Select a slot">
             {#each buttons as b,i}
               {const Icon=$derived(b?icons[b.icon]:Plus)}
               <button class={{chosen:i===selected,unused:!b}} aria-label={'Slot '+(i+1)} onclick={()=>choose(i)}>
@@ -226,8 +266,8 @@
               </button>
             {/each}
             {#if page==='layout'}
-              <button class={{chosen:selected===16}} onclick={()=>choose(16)}><Clock3/>Clock</button>
-              <button class={{chosen:selected===17}} onclick={()=>choose(17)}><AudioLines/>Spotify</button>
+              <button aria-label="Clock" class={['widget',{chosen:selected===count}]} onclick={()=>choose(count)}><Clock3/>Clock</button>
+              <button aria-label="Spotify" class={['widget',{chosen:selected===count+1}]} onclick={()=>choose(count+1)}><AudioLines/>Spotify</button>
             {/if}
           </div>
           {#if page==='buttons'}
@@ -235,7 +275,7 @@
               {#if macro}<button class="subtle" onclick={()=>moving=!moving}><ArrowRightLeft/>{moving?'Choose destination':'Move button'}</button>{/if}
             </div>
             {#if macro}
-              <section class="box">
+              <section class="box button-editor">
                 <div class="field-row">
                   <label>Label<input aria-label="Button label" maxlength="24" bind:value={macro.label}/></label>
                   <label>Action<select value={macro.action.type} onchange={e=>changeType(macro!,e.currentTarget.value)}>
@@ -254,6 +294,7 @@
                   <small class="path">{macro.action.value||'No file selected'}</small>
                 {/if}
                 {#key macro.id}
+                  {#if tile}<TileStyle bind:tile={draft.display.tiles[selected]} theme={draft.display.surface} button compact/>{/if}
                   <IconEditor {macro} images={draft.images||{}}/>
                 {/key}
                 <div class="row">
@@ -262,7 +303,7 @@
                 </div>
               </section>
             {:else}
-              <section class="box">
+              <section class="box add-options">
                 {#each types as type}<button class="link-row" onclick={()=>add(type.id)}><type.icon/>{type.name}<Plus/></button>{/each}
                 {#each draft.macros.filter(m=>!draft?.slots.includes(m.id)) as available}
                   <button class="link-row" onclick={()=>draft!.slots[selected]=available.id}>{available.label}<Plus/></button>
@@ -272,16 +313,16 @@
           {:else if tile}
             <section class="box">
               <div class="row"><h3>{label}</h3>
-                <button class="plain" onclick={()=>draft!.display.tiles=defaults().tiles}><RefreshCcw/>Reset layout</button>
-                {#if selected<16}<button class="plain" onclick={()=>go('buttons')}>Edit button<ChevronRight/></button>{/if}
+                <button class="plain" onclick={()=>applyGrid(draft!.display.columns.length,draft!.display.rows.length,true)}><RefreshCcw/>Reset layout</button>
+                {#if selected<count}<button class="plain" onclick={()=>go('buttons')}>Edit button<ChevronRight/></button>{/if}
               </div>
               <div class="field-row">
                 <label>Width<input type="number" min="100" max="1294" value={tile.width} onchange={e=>changeSize('width',e.currentTarget.valueAsNumber)}/></label>
                 <label>Height<input type="number" min="84" max="692" value={tile.height} onchange={e=>changeSize('height',e.currentTarget.valueAsNumber)}/></label>
               </div>
-              <div class="shape-row">
-                {#each shapes as shape}<button aria-pressed={tile.shape===shape} onclick={()=>tile!.shape=shape}><i class={shape}></i>{shape}</button>{/each}
-              </div>
+              {#key selected}
+                <TileStyle bind:tile={draft.display.tiles[selected]} button={selected<count} theme={selected<count?draft.display.surface:'#161b22'}/>
+              {/key}
             </section>
           {/if}
         {:else if page==='style'}
@@ -305,13 +346,14 @@
             <label class="switcher">12-hour time<input type="checkbox" bind:checked={draft.display.twelveHour}/></label>
             <label class="switcher">Show Spotify<input type="checkbox" checked={!draft.display.hideMedia} onchange={e=>draft!.display.hideMedia=!e.currentTarget.checked}/></label>
           </section>
-          <button class="subtle" onclick={()=>draft!.display={...defaults(),tiles:draft!.display.tiles}}><RefreshCcw/>Reset appearance</button>
+          <button class="subtle" onclick={()=>resetStyle(draft!.display)}><RefreshCcw/>Reset appearance</button>
+          <Calibration {post} {attached}/>
         {/if}
       {:else if !error}<p>Loading local settings…</p>{/if}
     </div>
   </div>
   <footer>
-    <div role="status" class={{danger:!!error}}>{error||saved||(dirty?'Unsaved changes':!attached?'Open from the dashboard to preview':page==='layout'&&edit?'Drag to swap. Resize from a corner.':'Preview only')}</div>
+    <div role="status" class={{danger:!!error}}>{error||saved||(dirty?'Unsaved changes':'')}</div>
     <button class="subtle" disabled={saving} onclick={closeStudio}>{dirty?'Discard & close':'Done'}</button>
     <button class="primary" disabled={!dirty||saving||picking} onclick={save}>{#if !dirty}<Check/>{:else}<Save/>{/if}{saving?'Saving…':'Save changes'}</button>
   </footer>
