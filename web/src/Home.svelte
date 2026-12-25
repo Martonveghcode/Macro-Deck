@@ -43,7 +43,7 @@
     {/each}
   </section>
   {#if lights.length}
-    <div class="section-title"><h2>Lights</h2><span>{lights.filter(l=>l.state==='on').length} of {lights.length} on</span></div>
+    <div class="section-title"><h2>Lights</h2></div>
     <section class="cards" aria-label="Lights">
       {#each lights as d (d.id)}
         {const name=$derived(friendly(d,options))}
@@ -71,23 +71,24 @@
     </section>
   {/if}
   {#if covers.length}
-    <div class="section-title"><h2>Curtains</h2><span>0% closed · 100% open</span></div>
+    <div class="section-title"><h2>Curtains</h2></div>
     <section class="cards covers" aria-label="Curtains">
       {#each covers as d (d.id)}
         {const name=$derived(friendly(d,options))}
         {const position=$derived(adjustments[d.id]??d.position)}
         {const offline=$derived(d.state==='unavailable')}
         <div class="device">
-          <div class="power"><Blinds/><strong>{name}</strong><small>{subtitle(d.id,offline?'Offline':position==null?d.state:Math.round(position)+'% open')}</small></div>
+          <div class="power">
+            <Blinds/><strong>{name}</strong>
+            <small class={{fallback:offline}}>{subtitle(d.id,offline?(d.fallback?'Offline · scenes only':'Offline'):position==null?d.state:Math.round(position)+'% open')}</small>
+          </div>
           <div class="actions">
             {#each ['open','stop','close'] as op,i}
               {const Icon=[ArrowUp,Square,ArrowDown][i]}
               <button disabled={disabled||(offline?!scenes.some(s=>s.id===d.fallback?.[op]&&s.state!=='unavailable'):!(d.features&[1,8,2][i]))} aria-label={name+' '+op} onclick={()=>act(d.id,op)}><Icon/>{op}</button>
             {/each}
           </div>
-          {#if offline}
-            <small class="fallback">{d.fallback?'Scene controls only · movement unconfirmed':'Waiting for Home Assistant to reconnect'}</small>
-          {:else if d.features&4}
+          {#if !offline && (d.features&4)}
             <input type="range" aria-label={name+' position'} min="0" max="100" value={position??0} disabled={disabled}
               oninput={e=>adjustments[d.id]=+e.currentTarget.value}
               onchange={e=>{act(d.id,'position/'+e.currentTarget.value);delete adjustments[d.id]}}/>
@@ -109,44 +110,44 @@
 </div>
 
 <style>
-  .house{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#424b55 transparent;padding:0 .4em .5em 0;overscroll-behavior:contain}
+  .house{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--control-line) transparent;padding:0 .4em .5em 0;overscroll-behavior:contain}
   .section-title,.home-state,.value,.actions,.power,.range,.notice{display:flex;align-items:center;gap:.55em}
   .section-title{justify-content:space-between;margin:1.04em 0 .58em}
   .section-title:first-child{margin-top:0}
   h2{font-size:1.08em;letter-spacing:-.02em}
-  .section-title span,.home-state,small{font-size:.8em;color:#aab3c1}
+  .home-state,small{font-size:.8em;color:var(--muted)}
   .home-state{padding:.32em .2em}
-  i{width:.56em;height:.56em;background:#ecaf65;border-radius:50%}i.connected{background:var(--mint)}
-  .notice{background:#372c20;color:#efc888;padding:.7em;border-radius:.7em;margin-bottom:.6em;width:100%}
+  i{width:.56em;height:.56em;background:var(--warning);border-radius:50%}i.connected{background:var(--success)}
+  .notice{background:#bb800922;color:var(--warning);padding:.7em;border-radius:.3em;margin-bottom:.6em;width:100%}
   .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75em}
   .covers{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .device{padding:1em 1.1em;background:var(--pad);border:1px solid #ffffff14;border-radius:var(--home-radius,1em);min-width:0}
+  .device{padding:1em 1.1em;background:var(--pad);border:1px solid var(--line);border-radius:.3em;min-width:0}
   .preset{justify-content:flex-start;gap:.85em;text-align:left;min-height:5.25em}
   .preset span,.power strong,.preset strong,.preset small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
   .preset small{margin-top:.25em}
-  .glyph{background:#433628;color:#ffcb78;display:grid!important;place-items:center;width:2.9em;height:2.9em;border-radius:.78em;flex:none}
+  .glyph{background:#bb800926;color:var(--warning);display:grid!important;place-items:center;width:2.9em;height:2.9em;border-radius:.3em;flex:none}
   .glyph :global(svg){width:1.55em;height:1.55em}
-  .preset:nth-child(2) .glyph{background:#462b35;color:#ff929d}
-  .preset:nth-child(3) .glyph{background:#313646;color:#c0c9ed}
+  .preset:nth-child(2) .glyph{background:#f851491f;color:#ff7b72}
+  .preset:nth-child(3) .glyph{background:var(--selection);color:var(--highlight)}
   button:disabled{opacity:.55}
   strong{font-weight:600;letter-spacing:-.015em;font-size:1.02em}
   .power{width:100%;justify-content:flex-start;min-height:1.5em}
-  .power :global(svg){color:#bdc6d5;flex:none}.covers :global(svg),.on :global(svg){color:var(--mint)}
+  .power :global(svg){color:var(--secondary);flex:none}.covers :global(svg),.on :global(svg){color:var(--highlight)}
   .power small,.toggle{margin-left:auto}
-  .toggle{border-radius:1em;width:2.18em;height:1.25em;background:#454b55;flex:none;position:relative}
-  .toggle:after{content:'';position:absolute;top:.18em;left:.18em;width:.89em;height:.89em;border-radius:50%;background:#cbd2de}
-  .on .toggle{background:var(--mint)}.on .toggle:after{left:1.11em;background:#14362f}
+  .toggle{border-radius:1em;width:2.18em;height:1.25em;background:#59636e;flex:none;position:relative}
+  .toggle:after{content:'';position:absolute;top:.18em;left:.18em;width:.89em;height:.89em;border-radius:50%;background:white}
+  .on .toggle{background:var(--selected-line)}.on .toggle:after{left:1.11em}
   .value{justify-content:space-between;margin:.22em 0 .45em}
   input[type=range]{margin:0;min-width:0;flex:1;height:1.95em;font-size:inherit;cursor:pointer}
-  .range :global(svg){color:#c3ccd5}
+  .range :global(svg){color:var(--secondary)}
   .picker{position:relative;display:grid;place-items:center;width:1.9em;height:1.9em}
   .picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-  .actions button{flex:1;font-size:.88em;gap:.4em;height:2.2em;border-radius:.55em;background:#ffffff0c;text-transform:capitalize}
-  .fallback{color:#f5c27e;display:block;padding:.42em 0;line-height:1.55}
+  .actions button{flex:1;font-size:.88em;gap:.4em;height:2.2em;border-radius:.3em;background:var(--control);border:1px solid var(--control-line);text-transform:capitalize}
+  .fallback{color:var(--warning)}
   .covers .actions{margin:.75em 0 .3em}.covers button{height:2.6em}
   .covers button :global(svg){width:1.05em;height:1.05em;color:inherit}
-  button:not(:disabled):hover{background-color:#303640}
+  button:not(:disabled):hover{background-color:var(--hover)}
   button:not(:disabled):active{transform:scale(.97)}
-  details{margin-top:.85em;color:#aeb8c6;font-size:.9em}
+  details{margin-top:.85em;color:var(--muted);font-size:.9em}
   summary{cursor:pointer;padding:.5em 0}
 </style>

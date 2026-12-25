@@ -1,8 +1,8 @@
 <script lang="ts">
   import {onMount} from 'svelte'
   import {LayoutGrid,SlidersHorizontal,Shapes,Palette,House,X,Check,Undo2,Redo2,RefreshCcw,Plus,
-    AppWindow,Globe,Folder,Type,Trash2,ArrowRightLeft,Monitor,Clock3,AudioLines,PencilRuler,
-    ChevronRight,MousePointer2,FlaskConical,Save} from '@lucide/svelte'
+    AppWindow,Globe,Folder,Type,Trash2,ArrowRightLeft,Clock3,AudioLines,PencilRuler,
+    ChevronRight,MousePointer2,Save} from '@lucide/svelte'
   import {api,connect} from './api'
   import {clone,defaults,geometry,icons,project,type Rect,type Deck,type Settings,type Macro,type Connection} from './model'
   import HomeSettings from './HomeSettings.svelte'
@@ -164,7 +164,6 @@
 <div class="studio">
   <header>
     <LayoutGrid class="brand"/><h1>Settings</h1>
-    <span class="pc"><Monitor/>This PC</span>
     <div class="right">
       <button class="small" title="Undo" aria-label="Undo" disabled={!before.length} onclick={()=>undo()}><Undo2/></button>
       <button class="small" title="Redo" aria-label="Redo" disabled={!after.length} onclick={()=>undo(true)}><Redo2/></button>
@@ -174,27 +173,22 @@
   <div class="studio-body">
     <nav>
       {#each menu as item}
-        <button class={{active:page===item.id}} onclick={()=>go(item.id)}><item.icon/>{item.name}</button>
+        <button aria-current={page===item.id?'page':undefined} onclick={()=>go(item.id)}><item.icon/>{item.name}</button>
       {/each}
-      <div class="lab-note">
-        <FlaskConical/><strong>Safe preview</strong>
-        <p>Changes appear in the deck window. Taps here never operate devices.</p>
-      </div>
     </nav>
     <div class="studio-content">
       {#if info&&draft}
         <h2>{menu.find(m=>m.id===page)?.name}</h2>
         {#if page==='general'}
-          <p>Manage your deck and the actions it can run on this PC.</p>
           <section class="box">
             <label>Deck name<input aria-label="Deck name" bind:value={draft.profile} maxlength="24"/></label>
-            <label class="switcher"><span>Enable live actions<small>Off keeps Windows, media and Home commands in dry run.</small></span><input type="checkbox" disabled={info.dev} bind:checked={draft.live}/></label>
+            <label class="switcher"><span>Enable live actions<small>Off simulates all actions.</small></span><input type="checkbox" disabled={info.dev} bind:checked={draft.live}/></label>
           </section>
           <h3>Integrations</h3>
           <section class="box">
             <button class="link-row" onclick={()=>go('home')}><House/>Home Assistant<span class={['status',{ok:connection.status==='connected'}]}>{connection.status}</span><ChevronRight/></button>
-            <label class="switcher"><span>Spotify<small>Show playback controls for the Windows desktop session.</small></span><input type="checkbox" checked={!draft.display.hideMedia} onchange={e=>draft!.display.hideMedia=!e.currentTarget.checked}/></label>
-            <button class="link-row" onclick={()=>{selected=Math.max(0,draft!.slots.indexOf(''));go('buttons')}}><LayoutGrid/>Add an app, website or device<ChevronRight/></button>
+            <label class="switcher"><span>Spotify controls</span><input type="checkbox" checked={!draft.display.hideMedia} onchange={e=>draft!.display.hideMedia=!e.currentTarget.checked}/></label>
+            <button class="link-row" onclick={()=>{selected=Math.max(0,draft!.slots.indexOf(''));go('buttons')}}><LayoutGrid/>Add a button<ChevronRight/></button>
           </section>
           <h3>Local server</h3>
           <section class="box">
@@ -203,13 +197,12 @@
               <label>Parallel actions<input type="number" min="1" max="8" bind:value={draft.workers}/></label>
               <label>Timeout (ms)<input type="number" min="100" max="30000" step="100" bind:value={draft.timeoutMs}/></label>
             </div>
-            <p>Loopback only. Port changes take effect after restart. Home actions have at least 25 seconds to finish.</p>
-            <small class="path">{info.path}</small>
+            <small>Restart to apply a new port.</small>
+            <details><summary>Profile location</summary><small class="path">{info.path}</small></details>
           </section>
         {:else if page==='home'}
           <HomeSettings bind:home={draft.home} {connection} server={info.server}/>
         {:else if page==='layout'||page==='buttons'}
-          <p>{page==='buttons'?'Select a button to edit it, or use an empty slot to add one.':edit?'Drag to swap tiles. Resize from the highlighted corners on the dashboard.':'Tap a button on the dashboard to preview its feedback. All actions are simulated.'}</p>
           {#if page==='layout'}
             <div class="mode-group">
               <button aria-pressed={edit} onclick={()=>edit=true}><PencilRuler/>Edit UI</button>
@@ -253,7 +246,7 @@
                   <label>Website address<input type="url" placeholder="https://example.com" bind:value={macro.action.value}/></label>
                 {:else if macro.action.type==='text'}
                   <label>Text to type<textarea rows="3" maxlength="8192" bind:value={macro.action.value}></textarea></label>
-                  <p>Switch to another window after tapping. Text is stored locally in plain JSON. Avoid secrets.</p>
+                  <p>Switch windows after tapping. Text is stored unencrypted.</p>
                 {:else if macro.action.type==='home'}
                   <ActionPicker bind:value={macro.action.value} home={draft.home} devices={connection.devices||[]} allowPresets/>
                 {:else}
@@ -292,7 +285,6 @@
             </section>
           {/if}
         {:else if page==='style'}
-          <p>Changes preview immediately on the dashboard.</p>
           <section class="box">
             <div class="field-row">
               <label>Accent<input type="color" bind:value={draft.display.accent}/></label>
@@ -319,7 +311,7 @@
     </div>
   </div>
   <footer>
-    <div role="status" class={{danger:!!error}}>{error||saved||(dirty?'Unsaved changes':attached?'Preview on dashboard':'Open from the dashboard for live preview')}</div>
+    <div role="status" class={{danger:!!error}}>{error||saved||(dirty?'Unsaved changes':!attached?'Open from the dashboard to preview':page==='layout'&&edit?'Drag to swap. Resize from a corner.':'Preview only')}</div>
     <button class="subtle" disabled={saving} onclick={closeStudio}>{dirty?'Discard & close':'Done'}</button>
     <button class="primary" disabled={!dirty||saving||picking} onclick={save}>{#if !dirty}<Check/>{:else}<Save/>{/if}{saving?'Saving…':'Save changes'}</button>
   </footer>

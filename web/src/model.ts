@@ -25,7 +25,7 @@ export const W=1294,H=692
 export function defaults():Display {
   const tiles=Array.from({length:16},(_,i)=>({x:i%4*231,y:Math.floor(i/4)*173,width:231,height:173,shape:'default'}))
   tiles.push({x:924,y:0,width:370,height:392,shape:'default'},{x:924,y:392,width:370,height:300,shape:'default'})
-  return {tiles,accent:'#78e1c4',surface:'#202329',background:'#101215',radius:20,gap:14,iconSize:48,fontSize:21,hideLabels:false,hideEmpty:false,hideClock:false,hideMedia:false,hideDial:false,twelveHour:false}
+  return {tiles,accent:'#58a6ff',surface:'#161b22',background:'#0d1117',radius:6,gap:14,iconSize:48,fontSize:21,hideLabels:false,hideEmpty:false,hideClock:false,hideMedia:false,hideDial:false,twelveHour:false}
 }
 export const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value))
 export const clamp=(n:number,min:number,max:number)=>Math.round(Math.max(min,Math.min(max,n)))
