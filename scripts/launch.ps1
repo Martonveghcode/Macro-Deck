@@ -1,5 +1,7 @@
-param([string]$Config = (Join-Path $PSScriptRoot '..\config\deck.json'),[switch]$NoOpen)
+param([string]$Config = '',[switch]$NoOpen)
 $ErrorActionPreference = 'Stop'
 $binary = Join-Path $PSScriptRoot '..\outputs\MacroDeck.exe'
-if ($NoOpen) { & $binary -config $Config -open=false }
-else { & $binary -config $Config }
+$options = @()
+if ($NoOpen) { $options += '-open=false' }
+if ($Config) { $options += @('-config',$Config) }
+& $binary @options

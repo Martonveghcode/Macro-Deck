@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"macrodeck/internal/config"
+	"slices"
 )
 
 type Layer struct{ Bindings map[uint16]config.Action }
@@ -53,23 +54,41 @@ func Import(data []byte, picks []Pick) (config.Deck, error) {
 	return d, d.Validate()
 }
 
-// MainSelection excludes personal text, scripts, calendar and task shortcuts.
-func MainSelection() []Pick {
-	makePick := func(scan uint16, id, label, icon, color string) Pick {
-		return Pick{Scan: scan, Button: config.Button{ID: id, Label: label, Icon: icon, Color: color}}
+// Selection accepts an explicit list of scan codes. In automatic mode only
+// websites and local apps are eligible. Text and shifted bindings require opt-in.
+func Selection(raw []byte, scans []uint16) ([]Pick, error) {
+	var b Backup
+	if json.Unmarshal(raw, &b) != nil || b.Active == nil || *b.Active < 0 || *b.Active >= len(b.Profiles) {
+		return nil, errors.New("invalid KeyWeft profile")
 	}
-	return []Pick{
-		makePick(337, "gmail", "Gmail", "mail", "#ff8986"),
-		makePick(75, "docs", "Docs", "file-text", "#81afff"),
-		makePick(77, "sheets", "Sheets", "sheet", "#6ddcb0"),
-		makePick(76, "slides", "Slides", "presentation", "#ffcb70"),
-		makePick(327, "classroom", "Classroom", "graduation-cap", "#68d9c6"),
-		makePick(83, "anki", "Anki", "brain", "#c19afa"),
-		makePick(73, "github", "GitHub", "code-xml", "#d6dcf3"),
-		makePick(72, "zen", "Zen Browser", "orbit", "#fcad83"),
-		makePick(339, "youtube", "YouTube", "play", "#ff777d"),
-		makePick(79, "chess", "Chess.com", "chess-knight", "#b3dc80"),
-		makePick(70, "monkeytype", "Monkeytype", "keyboard", "#ffce6d"),
-		makePick(284, "finance", "Finance", "chart", "#ad9bff"),
+	bindings := b.Profiles[*b.Active].Bindings
+	if len(scans) == 0 {
+		for scan, a := range bindings {
+			if (a.Type == config.Website || a.Type == config.Executable) && a.Validate() == nil {
+				scans = append(scans, scan)
+			}
+		}
+		slices.Sort(scans)
 	}
+	var picks []Pick
+	seen := map[config.Action]bool{}
+	for _, scan := range scans {
+		a, ok := bindings[scan]
+		if !ok {
+			return nil, fmt.Errorf("unknown scan %d", scan)
+		}
+		if seen[a] {
+			continue
+		}
+		seen[a] = true
+		icon := map[config.Kind]string{config.Website: "globe", config.Executable: "app", config.File: "folder", config.Text: "text"}[a.Type]
+		picks = append(picks, Pick{Scan: scan, Button: config.Button{ID: fmt.Sprintf("key-%d", scan), Label: fmt.Sprintf("Key %d", scan), Icon: icon, Color: "#78e1c4"}})
+		if len(picks) == 16 {
+			break
+		}
+	}
+	if len(picks) == 0 {
+		return nil, errors.New("no eligible bindings")
+	}
+	return picks, nil
 }

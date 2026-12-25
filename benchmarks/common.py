@@ -14,7 +14,7 @@ import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / 'outputs' / 'MacroDeck.exe'
-DEST = ROOT / 'benchmarks' / 'raw'
+DEST = ROOT / 'benchmarks' / 'raw-v2'
 DEST.mkdir(exist_ok=True)
 CORES = psutil.cpu_count()
 
@@ -42,7 +42,9 @@ def stop(proc):
 class Deck:
     def __init__(self, path=None):
         self.start = clock()
-        self.proc = spawn([EXE, '-open=false','-stdio'] + (['-config',path] if path else []))
+        # Always use the reference deck or a disposable probe profile.
+        # A saved personal profile may enable live actions or use different slots.
+        self.proc = spawn([EXE, '-open=false','-stdio','-config',path or ROOT/'config'/'deck.json'])
         self.mode = self.proc.stdout.readline().strip().split(' | ')
         self.url = self.proc.stdout.readline().strip()
         self.address = urlsplit(self.url)

@@ -113,7 +113,7 @@ def phase(cfg,phase_name,resource,latency,count,period):
         last=begin
         for i in range(count):
             if live: marker.unlink(missing_ok=True)
-            name='probe' if live else 'gmail'
+            name='probe' if live else 'search'
             target=begin+i*period
             if target>clock(): sleep(target-clock())
             health=clock()

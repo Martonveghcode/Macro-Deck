@@ -1,7 +1,0 @@
-goos: windows
-goarch: amd64
-pkg: macrodeck/internal/server
-cpu: AMD Ryzen 5 7600X 6-Core Processor             
-BenchmarkDispatch-12    	   88828	     79990 ns/op	    9119 B/op	     115 allocs/op
-PASS
-ok  	macrodeck/internal/server	7.197s

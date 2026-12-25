@@ -1,145 +1,145 @@
 {
   "version": 1,
-  "port": 8765,
-  "live": false,
-  "timeoutMs": 5000,
-  "workers": 3,
   "profile": "Main",
+  "live": false,
+  "port": 8765,
+  "workers": 3,
+  "timeoutMs": 5000,
   "macros": [
     {
-      "id": "gmail",
-      "label": "Gmail",
-      "icon": "mail",
-      "color": "#ff8986",
+      "id": "search",
+      "label": "Search",
+      "icon": "globe",
+      "color": "#84c9ff",
       "action": {
         "type": "website",
-        "value": "https://mail.google.com/mail/u/0/#inbox"
+        "value": "https://duckduckgo.com/"
       }
     },
     {
-      "id": "docs",
-      "label": "Docs",
+      "id": "wiki",
+      "label": "Wikipedia",
+      "icon": "book",
+      "color": "#f2f4f6",
+      "action": {
+        "type": "website",
+        "value": "https://www.wikipedia.org/"
+      }
+    },
+    {
+      "id": "maps",
+      "label": "Maps",
+      "icon": "globe",
+      "color": "#77dfbb",
+      "action": {
+        "type": "website",
+        "value": "https://www.openstreetmap.org/"
+      }
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "icon": "music",
+      "color": "#6de89b",
+      "action": {
+        "type": "website",
+        "value": "https://open.spotify.com/"
+      }
+    },
+    {
+      "id": "news",
+      "label": "News",
       "icon": "file-text",
-      "color": "#81afff",
+      "color": "#ffa383",
       "action": {
         "type": "website",
-        "value": "https://docs.google.com/document/u/0/"
+        "value": "https://news.ycombinator.com/"
       }
     },
     {
-      "id": "sheets",
-      "label": "Sheets",
-      "icon": "sheet",
-      "color": "#6ddcb0",
+      "id": "library",
+      "label": "Library",
+      "icon": "book",
+      "color": "#dfb8ff",
       "action": {
         "type": "website",
-        "value": "https://docs.google.com/spreadsheets/u/0/"
+        "value": "https://www.gutenberg.org/"
       }
     },
     {
-      "id": "slides",
-      "label": "Slides",
-      "icon": "presentation",
-      "color": "#ffcb70",
-      "action": {
-        "type": "website",
-        "value": "https://docs.google.com/presentation/u/0/?ec=wgc-slides-[module]-goto"
-      }
-    },
-    {
-      "id": "classroom",
-      "label": "Classroom",
+      "id": "learn",
+      "label": "Learn",
       "icon": "graduation-cap",
-      "color": "#68d9c6",
+      "color": "#7fe3ec",
       "action": {
         "type": "website",
-        "value": "https://classroom.google.com/u/1/?pli=1"
+        "value": "https://www.khanacademy.org/"
       }
     },
     {
-      "id": "anki",
-      "label": "Anki",
-      "icon": "brain",
-      "color": "#c19afa",
-      "action": {
-        "type": "executable",
-        "value": "C:\\Users\\marto\\AppData\\Local\\AnkiProgramFiles\\.venv\\Scripts\\ankiw.exe"
-      }
-    },
-    {
-      "id": "github",
-      "label": "GitHub",
+      "id": "code",
+      "label": "Code",
       "icon": "code-xml",
-      "color": "#d6dcf3",
+      "color": "#f1f3f5",
       "action": {
         "type": "website",
-        "value": "https://github.com"
+        "value": "https://developer.mozilla.org/"
       }
     },
     {
-      "id": "zen",
-      "label": "Zen Browser",
-      "icon": "orbit",
-      "color": "#fcad83",
+      "id": "photos",
+      "label": "Photos",
+      "icon": "camera",
+      "color": "#ffc06f",
       "action": {
-        "type": "executable",
-        "value": "C:\\Program Files\\Zen Browser\\zen.exe"
+        "type": "website",
+        "value": "https://unsplash.com/"
       }
     },
     {
-      "id": "youtube",
-      "label": "YouTube",
-      "icon": "play",
-      "color": "#ff777d",
+      "id": "design",
+      "label": "Design",
+      "icon": "palette",
+      "color": "#f5a1d1",
       "action": {
         "type": "website",
-        "value": "https://www.youtube.com/feed/subscriptions"
+        "value": "https://www.figma.com/"
       }
     },
     {
-      "id": "chess",
-      "label": "Chess.com",
-      "icon": "chess-knight",
-      "color": "#b3dc80",
+      "id": "video",
+      "label": "Video",
+      "icon": "film",
+      "color": "#fda491",
       "action": {
         "type": "website",
-        "value": "https://www.chess.com/home"
+        "value": "https://vimeo.com/"
       }
     },
     {
-      "id": "monkeytype",
-      "label": "Monkeytype",
-      "icon": "keyboard",
-      "color": "#ffce6d",
+      "id": "timer",
+      "label": "Timer",
+      "icon": "timer",
+      "color": "#83d5e8",
       "action": {
         "type": "website",
-        "value": "https://monkeytype.com"
-      }
-    },
-    {
-      "id": "finance",
-      "label": "Finance",
-      "icon": "chart",
-      "color": "#ad9bff",
-      "action": {
-        "type": "website",
-        "value": "https://finance.yahoo.com"
+        "value": "https://www.timeanddate.com/timer/"
       }
     }
   ],
   "slots": [
-    "gmail",
-    "docs",
-    "sheets",
-    "slides",
-    "classroom",
-    "anki",
-    "github",
-    "zen",
-    "youtube",
-    "chess",
-    "monkeytype",
-    "finance",
+    "search",
+    "wiki",
+    "maps",
+    "music",
+    "news",
+    "library",
+    "learn",
+    "code",
+    "photos",
+    "design",
+    "video",
+    "timer",
     "",
     "",
     "",

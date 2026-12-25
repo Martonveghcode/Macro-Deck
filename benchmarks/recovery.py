@@ -20,7 +20,7 @@ if __name__=='__main__':
                 conn=app.connect()
                 try:
                     for i in range(1500):
-                        ack,body=request(conn,app,'POST','/api/run/gmail',202)
+                        ack,body=request(conn,app,'POST','/api/run/search',202)
                         assert event(events,body['run'])[1]=='running'
                         assert event(events,body['run'])[1]=='simulated'
                         sleep(.002)

@@ -11,7 +11,7 @@ import (
 )
 
 func TestNativeLayoutsAndUnicode(t *testing.T) {
-	if unsafe.Sizeof(input{}) != 40 || unsafe.Sizeof(shellInfo{}) != 112 {
+	if unsafe.Sizeof(input{}) != 40 || unsafe.Sizeof(shellInfo{}) != 112 || unsafe.Sizeof(openFileName{}) != 152 {
 		t.Fatal("expected Windows x64 ABI")
 	}
 	batch := keys("é🌍\r\n\t")

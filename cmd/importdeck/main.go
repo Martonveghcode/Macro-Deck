@@ -7,17 +7,30 @@ import (
 	"macrodeck/internal/config"
 	"macrodeck/internal/keyweft"
 	"os"
+	"strconv"
 )
 
 func main() {
-	if len(os.Args) != 3 {
-		log.Fatal("usage: importdeck BACKUP NEW-DECK.json")
+	if len(os.Args) < 3 {
+		log.Fatal("usage: importdeck BACKUP NEW-DECK.json [SCAN ...]")
 	}
 	raw, err := config.Read(os.Args[1], 8<<20)
 	if err != nil {
 		log.Fatal(err)
 	}
-	deck, err := keyweft.Import(raw, keyweft.MainSelection())
+	var scans []uint16
+	for _, s := range os.Args[3:] {
+		n, err := strconv.ParseUint(s, 10, 16)
+		if err != nil {
+			log.Fatal("invalid scan code")
+		}
+		scans = append(scans, uint16(n))
+	}
+	picks, err := keyweft.Selection(raw, scans)
+	if err != nil {
+		log.Fatal(err)
+	}
+	deck, err := keyweft.Import(raw, picks)
 	if err != nil {
 		log.Fatal(err)
 	}

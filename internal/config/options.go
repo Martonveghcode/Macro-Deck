@@ -1,0 +1,177 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+type Rect struct {
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Shape  string `json:"shape"`
+}
+type Display struct {
+	Tiles      []Rect `json:"tiles"`
+	Accent     string `json:"accent"`
+	Surface    string `json:"surface"`
+	Background string `json:"background"`
+	Radius     int    `json:"radius"`
+	Gap        int    `json:"gap"`
+	IconSize   int    `json:"iconSize"`
+	FontSize   int    `json:"fontSize"`
+	HideLabels bool   `json:"hideLabels"`
+	HideEmpty  bool   `json:"hideEmpty"`
+	HideClock  bool   `json:"hideClock"`
+	HideMedia  bool   `json:"hideMedia"`
+	HideDial   bool   `json:"hideDial"`
+	TwelveHour bool   `json:"twelveHour"`
+}
+type Preset struct {
+	Original    string   `json:"original,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Name        string   `json:"name"`
+	Steps       []string `json:"steps"`
+}
+type Home struct {
+	Enabled bool              `json:"enabled"`
+	Presets []Preset          `json:"presets"`
+	Hidden  []string          `json:"hidden"`
+	Order   []string          `json:"order"`
+	Names   map[string]string `json:"names,omitempty"`
+}
+
+func init() {
+	for _, icon := range []string{"lamp", "lightbulb", "blinds", "home", "moon", "sun", "power", "star", "music", "monitor", "sparkles", "mouse", "terminal", "coffee", "heart", "lock", "book", "camera", "headphones", "film", "palette", "gamepad", "rocket", "timer"} {
+		icons[icon] = true
+	}
+}
+
+// Coordinates use a fixed reference canvas. The browser scales all dimensions together.
+func DefaultDisplay() *Display {
+	d := &Display{Accent: "#78e1c4", Surface: "#202329", Background: "#101215", Radius: 20, Gap: 14, IconSize: 48, FontSize: 21}
+	for i := range 16 {
+		d.Tiles = append(d.Tiles, Rect{X: (i % 4) * 231, Y: (i / 4) * 173, Width: 231, Height: 173, Shape: "default"})
+	}
+	d.Tiles = append(d.Tiles, Rect{924, 0, 370, 392, "default"}, Rect{924, 392, 370, 300, "default"})
+	return d
+}
+func (d *Deck) Defaults() {
+	if d.Macros == nil {
+		d.Macros = []Macro{}
+	}
+	if d.Display == nil {
+		d.Display = DefaultDisplay()
+	}
+	if d.Home == nil {
+		d.Home = &Home{Enabled: true, Presets: []Preset{{Name: "Shortcut 1"}, {Name: "Shortcut 2"}, {Name: "Shortcut 3"}}}
+	}
+	if d.Home.Hidden == nil {
+		d.Home.Hidden = []string{}
+	}
+	if d.Home.Order == nil {
+		d.Home.Order = []string{}
+	}
+	for i := range d.Home.Presets {
+		if d.Home.Presets[i].Steps == nil {
+			d.Home.Presets[i].Steps = []string{}
+		}
+	}
+}
+func (d Deck) validateOptions() error {
+	if v := d.Display; v != nil {
+		if len(v.Tiles) != 18 || !color.MatchString(v.Accent) || !color.MatchString(v.Surface) || !color.MatchString(v.Background) || v.Radius < 0 || v.Radius > 80 || v.Gap < 0 || v.Gap > 32 || v.IconSize < 22 || v.IconSize > 80 || v.FontSize < 12 || v.FontSize > 32 {
+			return errors.New("invalid display settings")
+		}
+		for i, t := range v.Tiles {
+			if t.X < 0 || t.Y < 0 || t.Width < 100 || t.Height < 84 || t.Width > 1294 || t.Height > 692 || t.X > 1294-t.Width || t.Y > 692-t.Height {
+				return fmt.Errorf("widget %d is outside the dashboard", i+1)
+			}
+			switch t.Shape {
+			case "default", "pill", "square", "round", "circle":
+			default:
+				return errors.New("unrecognized widget shape")
+			}
+			for _, other := range v.Tiles[:i] {
+				if t.X < other.X+other.Width && other.X < t.X+t.Width && t.Y < other.Y+other.Height && other.Y < t.Y+t.Height {
+					return errors.New("widgets overlap")
+				}
+			}
+		}
+	}
+	if h := d.Home; h != nil {
+		for id, name := range h.Names {
+			if !EntityID.MatchString(id) || !title(name) {
+				return errors.New("invalid device name")
+			}
+		}
+		if len(h.Presets) != 3 || len(h.Order) > 512 || len(h.Hidden) > 512 {
+			return errors.New("invalid Home settings")
+		}
+		for _, list := range [][]string{h.Order, h.Hidden} {
+			for _, id := range list {
+				if !EntityID.MatchString(id) {
+					return errors.New("invalid Home device")
+				}
+			}
+		}
+		for _, p := range h.Presets {
+			if !title(p.Name) || len(p.Steps) > 64 || len(p.Description) > 160 || (p.Original != "" && ValidateCommand(p.Original, false) != nil) {
+				return errors.New("each shortcut needs a name and at most 64 steps")
+			}
+			for _, s := range p.Steps {
+				if err := ValidateCommand(s, false); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+var EntityID = regexp.MustCompile("^(light|cover|scene|script|automation|switch)[.][a-z0-9_]{1,240}$")
+var rgb = regexp.MustCompile("^[0-9a-fA-F]{6}$")
+
+func ValidateCommand(s string, allowPreset bool) error {
+	bad := errors.New("invalid Home Assistant action")
+	p := strings.Split(s, "/")
+	if allowPreset && len(p) == 2 && p[0] == "preset" && (p[1] == "0" || p[1] == "1" || p[1] == "2") {
+		return nil
+	}
+	if len(p) < 2 || !EntityID.MatchString(p[0]) {
+		return bad
+	}
+	domain, _, _ := strings.Cut(p[0], ".")
+	if len(p) == 2 {
+		switch domain {
+		case "scene", "script", "automation":
+			if p[1] == "activate" {
+				return nil
+			}
+		case "cover":
+			if p[1] == "open" || p[1] == "stop" || p[1] == "close" {
+				return nil
+			}
+		case "light", "switch":
+			if p[1] == "on" || p[1] == "off" || p[1] == "toggle" {
+				return nil
+			}
+		}
+	}
+	if len(p) == 3 {
+		if domain == "light" && p[1] == "color" && rgb.MatchString(p[2]) {
+			return nil
+		}
+		if domain == "light" && p[1] == "brightness" || domain == "cover" && p[1] == "position" {
+			n, err := strconv.Atoi(p[2])
+			if err == nil && n >= 0 && n <= 100 {
+				return nil
+			}
+		}
+	}
+	return bad
+}

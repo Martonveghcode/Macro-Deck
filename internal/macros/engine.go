@@ -1,4 +1,4 @@
-// Package macros owns an immutable registry and bounded, cancellable dispatch.
+// Package macros owns the active registry and bounded, cancellable dispatch.
 package macros
 
 import (
@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"macrodeck/internal/config"
 	"macrodeck/internal/state"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,6 +25,9 @@ type Runner interface {
 type Player interface {
 	Control(context.Context, string) error
 }
+type Home interface {
+	Run(context.Context, []string) error
+}
 type Reporter interface{ Result(state.Result) }
 type job struct {
 	cancel context.CancelFunc
@@ -38,6 +43,8 @@ type Engine struct {
 	actions map[string]config.Action
 	runner  Runner
 	player  Player
+	home    Home
+	options *config.Home
 	report  Reporter
 	wg      sync.WaitGroup
 	ctx     context.Context
@@ -47,19 +54,63 @@ type Engine struct {
 func New(d config.Deck, r Runner, p Player, s Reporter) *Engine {
 	ctx, stop := context.WithCancel(context.Background())
 	e := &Engine{ctx: ctx, stop: stop, workers: d.Workers, timeout: time.Duration(d.Timeout) * time.Millisecond, live: d.Live, actions: map[string]config.Action{}, active: map[string]job{}, runner: r, player: p, report: s}
+	e.configure(d)
+	return e
+}
+func (e *Engine) UseHome(h Home) { e.mu.Lock(); defer e.mu.Unlock(); e.home = h }
+func (e *Engine) configure(d config.Deck) {
+	e.actions = make(map[string]config.Action, len(d.Macros))
 	for _, m := range d.Macros {
 		e.actions[m.ID] = m.Action
 	}
-	return e
+	e.options = d.Home
+	e.live = d.Live
+	e.timeout = time.Duration(d.Timeout) * time.Millisecond
+	e.workers = d.Workers
+}
+
+// Publish only after a successful durable save and between actions.
+func (e *Engine) Update(d config.Deck, persist func() error, publish func()) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.active) > 0 {
+		return ErrBusy
+	}
+	if err := persist(); err != nil {
+		return err
+	}
+	e.configure(d)
+	publish()
+	return nil
 }
 func (e *Engine) Start(id string) (uint64, error) {
+	return e.start(id, "")
+}
+func (e *Engine) StartHome(command string) (uint64, error) {
+	if config.ValidateCommand(command, true) != nil {
+		return 0, ErrUnknown
+	}
+	entity, _, _ := strings.Cut(command, "/")
+	if entity == "preset" {
+		entity = command
+	}
+	return e.start("home:"+entity, command)
+}
+func (e *Engine) start(id, command string) (uint64, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	a, ok := e.actions[id]
+	if command != "" {
+		a = config.Action{Type: config.HomeAction, Value: command}
+		ok = true
+	}
 	media := id == "media:previous" || id == "media:toggle" || id == "media:next"
 	if !ok && !media {
 		return 0, ErrUnknown
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	if a.Type == config.HomeAction && (e.options == nil || !e.options.Enabled || e.home == nil) {
+		return 0, ErrUnknown
+	}
 	if e.ctx.Err() != nil {
 		return 0, ErrStopped
 	}
@@ -68,7 +119,12 @@ func (e *Engine) Start(id string) (uint64, error) {
 	}
 	e.next++
 	run := e.next
-	ctx, cancel := context.WithTimeout(e.ctx, e.timeout)
+	deadline := e.timeout
+	// The existing double-press automation waits up to 15 seconds for the lamp.
+	if a.Type == config.HomeAction {
+		deadline = max(deadline, 25*time.Second)
+	}
+	ctx, cancel := context.WithTimeout(e.ctx, deadline)
 	e.active[id] = job{cancel, run}
 	e.wg.Add(1)
 	e.report.Result(state.Result{ID: id, Run: run, Status: "running"})
@@ -92,7 +148,14 @@ func (e *Engine) execute(ctx context.Context, cancel context.CancelFunc, id stri
 			done <- err
 			return
 		}
-		if media {
+		if a.Type == config.HomeAction {
+			steps := []string{a.Value}
+			if strings.HasPrefix(a.Value, "preset/") {
+				n, _ := strconv.Atoi(a.Value[7:])
+				steps = e.options.Presets[n].Steps
+			}
+			done <- e.home.Run(ctx, steps)
+		} else if media {
 			done <- e.player.Control(ctx, id[6:])
 		} else {
 			done <- e.runner.Run(ctx, a)

@@ -1,10 +1,9 @@
 package keyweft
 
 import (
-	"encoding/json"
 	"macrodeck/internal/config"
 	"os"
-	"reflect"
+
 	"testing"
 )
 
@@ -13,7 +12,10 @@ func TestBothLayers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	picks := MainSelection()[:4]
+	picks := []Pick{}
+	for i, id := range []string{"a", "b", "c", "d"} {
+		picks = append(picks, Pick{Scan: uint16(10 + i), Button: config.Button{ID: id, Label: id, Icon: "app", Color: "#aaffcc"}})
+	}
 	for i := range picks {
 		picks[i].Scan = uint16(10 + i)
 	}
@@ -50,19 +52,17 @@ func TestActualBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Import(raw, MainSelection())
+	picks, err := Selection(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../../config/deck.json")
-	if err != nil {
-		t.Fatal(err)
+	got, err := Import(raw, picks)
+	if err != nil || len(got.Macros) != len(picks) || got.Live {
+		t.Fatal("import failed", err)
 	}
-	var want config.Deck
-	if err = json.Unmarshal(data, &want); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatal("deck differs from selected KeyWeft bindings")
+	for _, m := range got.Macros {
+		if m.Action.Type != config.Website && m.Action.Type != config.Executable {
+			t.Fatal("unexpected automatic binding")
+		}
 	}
 }

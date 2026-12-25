@@ -219,4 +219,3 @@ func TestConcurrentRequests(t *testing.T) {
 		f.send(t, f.request("DELETE", path, ""), 204).Body.Close()
 	}
 }
-

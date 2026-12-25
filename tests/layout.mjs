@@ -1,3 +1,4 @@
+import { testStudio } from './studio.mjs'
 import { chromium } from '../web/node_modules/playwright/index.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -19,7 +20,7 @@ const path = 'work/layout-' + process.pid + '.local.json'
 await writeFile(path, JSON.stringify(config), {flag:'wx'})
 port.close()
 await once(port,'close')
-const app = spawn('outputs/MacroDeck.exe',['-config',path,'-open=false','-stdio'],{windowsHide:true,stdio:['pipe','pipe','inherit']})
+const app = spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',path,'-open=false','-stdio'],{windowsHide:true,stdio:['pipe','pipe','inherit']})
 const exit = once(app,'exit')
 let browser
 try {
@@ -47,8 +48,8 @@ try {
     await page.waitForFunction(([w,h])=>Math.abs(document.querySelector('main').clientWidth-Math.min(w,h*67/40))<1,[width,height])
     const layout=await page.evaluate(()=>{
       const main=document.querySelector('main').getBoundingClientRect()
-      const buttons=[...document.querySelectorAll('.grid > *')].map(b=>b.getBoundingClientRect())
-      const clipped=[...document.querySelectorAll('main,.grid,aside,.clock,.media,.pad,.pad span,.song strong,.song span,header')]
+      const buttons=[...document.querySelectorAll('.board .pad, .board .empty')].map(b=>b.getBoundingClientRect())
+      const clipped=[...document.querySelectorAll('main,.board,.clock,.media,.pad,.pad span,.song strong,.song span,header')]
         .filter(el=>el.clientWidth+1<el.scrollWidth||el.clientHeight+1<el.scrollHeight).map(el=>el.className)
       const rows=new Set(buttons.map(b=>b.top)).size,cols=new Set(buttons.map(b=>b.left)).size
       return {aspect:main.width/main.height, padW:buttons[0].width,padH:buttons[0].height, rows,cols,clipped,
@@ -126,11 +127,13 @@ try {
   assert.deepEqual(controls,['/api/run/media:previous','/api/run/media:toggle','/api/run/media:next'])
   await media.close()
   console.log('Passed isolated media metadata, state and control fixture')
-  await writeFile('reports/viewports.csv','width,height,pad_width,pad_height,ratio,rows,columns,clipped\n'+rows.map(a=>a.join(',')).join('\n')+'\n')
+  await testStudio(ctx,link,path)
+  await writeFile('reports/viewports-v2.csv','width,height,pad_width,pad_height,ratio,rows,columns,clipped\n'+rows.map(a=>a.join(',')).join('\n')+'\n')
   console.log('Passed touch success and failure, SSE reset and reconnect, calibration, layout and idle stream checks in Chromium',browser.version())
 } finally {
   if(browser) await browser.close()
   if(app.exitCode===null) app.stdin.end('stop\n')
   await unlink(path)
+  await unlink(path+'.bak').catch(e=>{if(e.code!=='ENOENT')throw e})
   assert.equal((await exit)[0],0)
 }

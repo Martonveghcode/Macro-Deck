@@ -24,6 +24,7 @@ const (
 	Executable Kind = "executable"
 	File       Kind = "file"
 	Text       Kind = "text"
+	HomeAction Kind = "home"
 )
 
 type Action struct {
@@ -31,24 +32,28 @@ type Action struct {
 	Value string `json:"value"`
 }
 type Button struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Icon  string `json:"icon"`
-	Color string `json:"color"`
+	Picture *Picture `json:"picture,omitempty"`
+	ID      string   `json:"id"`
+	Label   string   `json:"label"`
+	Icon    string   `json:"icon"`
+	Color   string   `json:"color"`
 }
 type Macro struct {
 	Button
 	Action Action `json:"action"`
 }
 type Deck struct {
-	Version int      `json:"version"`
-	Port    int      `json:"port"`
-	Live    bool     `json:"live"`
-	Timeout int      `json:"timeoutMs"`
-	Workers int      `json:"workers"`
-	Profile string   `json:"profile"`
-	Macros  []Macro  `json:"macros"`
-	Slots   []string `json:"slots"`
+	Images  map[string]string `json:"images,omitempty"`
+	Version int               `json:"version"`
+	Port    int               `json:"port"`
+	Live    bool              `json:"live"`
+	Timeout int               `json:"timeoutMs"`
+	Workers int               `json:"workers"`
+	Profile string            `json:"profile"`
+	Macros  []Macro           `json:"macros"`
+	Slots   []string          `json:"slots"`
+	Display *Display          `json:"display,omitempty"`
+	Home    *Home             `json:"home,omitempty"`
 }
 
 var validID = regexp.MustCompile("^[a-z][a-z0-9-]{0,39}$")
@@ -61,6 +66,8 @@ func (a Action) Validate() error {
 		return errors.New("invalid or empty action value")
 	}
 	switch a.Type {
+	case HomeAction:
+		return ValidateCommand(v, true)
 	case Text:
 	case Website:
 		u, err := url.ParseRequestURI(v)
@@ -78,6 +85,12 @@ func (a Action) Validate() error {
 }
 
 func (d Deck) Validate() error {
+	if err := d.validateImages(); err != nil {
+		return err
+	}
+	if err := d.validateOptions(); err != nil {
+		return err
+	}
 	if d.Version != 1 || d.Port < 1024 || d.Port > 65535 || d.Workers < 1 || d.Workers > 8 || d.Timeout < 100 || d.Timeout > 30000 || len(d.Slots) != 16 || len(d.Macros) > 128 || !title(d.Profile) {
 		return errors.New("check version, port, workers, timeoutMs, profile and slot count")
 	}
@@ -131,7 +144,7 @@ func Parse(data []byte) (Deck, error) {
 	return d, d.Validate()
 }
 
-// Layout is the public projection. Action values never reach the browser.
+// Layout is the public projection. Only the local settings endpoint needs action values.
 func (d Deck) Layout() []*Button {
 	index := map[string]*Button{}
 	for i := range d.Macros {

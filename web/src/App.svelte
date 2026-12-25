@@ -1,140 +1,209 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { LayoutGrid, Maximize, Minimize, Ruler, X, Plus, Check, CircleAlert, FlaskConical,
-    Mail, FileText, Sheet, Presentation, GraduationCap, Brain, CodeXml, Orbit, SquarePlay,
-    ChessKnight, Keyboard, ChartNoAxesCombined, Folder, Globe, AppWindow, Type, AudioLines,
-    Pause, Play, SkipBack, SkipForward, LockKeyhole, Layers } from '@lucide/svelte'
+  import { LayoutGrid, Maximize, Minimize, Ruler, X, Plus, Check, CircleAlert, FlaskConical, AudioLines, Pause, Play, SkipBack, SkipForward, LockKeyhole, House, Settings2, PencilRuler, MoveDiagonal2, Layers } from '@lucide/svelte'
   import Clock from './Clock.svelte'
-  import { connect, execute, type Snapshot, type Result } from './api'
-
-  const icons: Record<string, typeof Mail> = { mail: Mail, 'file-text': FileText, sheet: Sheet,
-    presentation: Presentation, 'graduation-cap': GraduationCap, brain: Brain, 'code-xml': CodeXml,
-    orbit: Orbit, play: SquarePlay, 'chess-knight': ChessKnight, keyboard: Keyboard,
-    chart: ChartNoAxesCombined, folder: Folder, globe: Globe, app: AppWindow, text: Type }
+  import Home from './Home.svelte'
+  import Photo from './Photo.svelte'
+  import { connect, execute, api, openEditor, type Snapshot, type Result } from './api'
+  import { clone, icons, geometry, defaults, W,H, type Preview, type Rect } from './model'
   let deck = $state<Snapshot>()
-  let online = $state(false)
-  let locked = $state(false)
-  let full = $state(false)
-  let ruler = $state(false)
-  let preview = $state(false)
-  let pixels = $state(Number(localStorage.getItem('deck.ruler')) || 200)
-  let width = $state(window.innerWidth)
-  let height = $state(window.innerHeight)
-  const ratio = 67 / 40
-  const screenMM = 8.7 * 25.4 * 67 / Math.hypot(67, 40)
-  const target = $derived(pixels * screenMM / 50)
-  const fit = $derived(Math.min(width, height * ratio))
-  const size = $derived(preview ? Math.min(fit, target) : fit)
-  const player = $derived(deck?.media)
-  const playing = $derived(player?.playback === 'playing')
-  let feedback = $state<Record<string, Result>>({})
-  const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const message: Record<string,string> = { simulated: 'Dry run ✓', success: 'Done', failed: 'Failed',
-    timeout: 'Timed out', cancelled: 'Cancelled', running: 'Cancel' }
-  const mediaResult = $derived(Object.values(feedback).find(f => f.id.startsWith('media:')))
-  const failed = (f: Result) => f.status === 'timeout' || f.status === 'failed'
-  function show(f: Result) {
+  let lab = $state<Preview>()
+  let studio:Window|null=null
+  let panel=$state('general'), selected=$state(0), blocked=$state(false)
+  let screen=$state('deck')
+  let online=$state(false), locked=$state(false), full=$state(false), ruler=$state(false), preview=$state(false)
+  let pixels=$state(Number(localStorage.getItem('deck.ruler'))||200)
+  let width=$state(window.innerWidth),height=$state(window.innerHeight)
+  const ratio=67/40,screenMM=8.7*25.4*67/Math.hypot(67,40)
+  const target=$derived(pixels*screenMM/50)
+  const fit=$derived(Math.min(width,height*ratio))
+  const size=$derived(preview?Math.min(fit,target):fit)
+  const player=$derived(deck?.media)
+  const playing=$derived(player?.playback==='playing')
+  const display=$derived(lab?.display||deck?.display||defaults())
+  const home=$derived(lab?.home||deck?.home)
+  const buttons=$derived(lab?.slots||deck?.slots||[])
+  const isHome=$derived(screen==='home'&&home?.enabled)
+  let feedback=$state<Record<string,Result>>({})
+  const timers=new Map<string,ReturnType<typeof setTimeout>>()
+  const message:Record<string,string>={simulated:'Dry run ✓',success:'Done',failed:'Failed',timeout:'Timed out',cancelled:'Cancelled',running:'Cancel'}
+  const mediaResult=$derived(Object.values(feedback).find(f=>f.id.startsWith('media:')))
+  const failed=(f:Result)=>f.status==='timeout'||f.status==='failed'
+  function show(f:Result){
     clearTimeout(timers.get(f.id))
-    feedback[f.id] = f
-    if (f.status !== 'running') timers.set(f.id, setTimeout(() => { delete feedback[f.id] }, 1500))
+    feedback[f.id]=f
+    if(f.status!=='running')timers.set(f.id,setTimeout(()=>{delete feedback[f.id];timers.delete(f.id)},1600))
   }
-  async function run(id: string) {
-    if (!online) return
-    const f = feedback[id]
-    try { await execute(id, f?.status === 'running' ? f.run : undefined) }
-    catch (e) { show({id, run: 0, status: 'failed', message: e instanceof Error ? e.message : 'Failed'}) }
+  async function run(id:string,command?:string){
+    if(!online)return
+    if(lab){
+      if(!lab.edit||command)show({id,run:0,status:lab.failure?'failed':'simulated'})
+      return
+    }
+    const f=feedback[id]
+    try{
+      if(command)await api('home/action','PUT',{command})
+      else await execute(id,f?.status==='running'?f.run:undefined)
+    }catch(e){show({id,run:0,status:'failed',message:e instanceof Error?e.message:'Failed'})}
   }
-  async function fullscreen() {
-    try { if (document.fullscreenElement) await document.exitFullscreen()
-      else await document.documentElement.requestFullscreen() }
-    catch { /* fullscreen can be restricted by a kiosk */ }
+  async function fullscreen(){
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}
   }
-  onMount(() => {
-    const resize = () => {
-      width = window.visualViewport?.width ?? window.innerWidth
-      height = window.visualViewport?.height ?? window.innerHeight
-      full = !!document.fullscreenElement
+  function send(data:unknown){studio?.postMessage(clone(data),location.origin)}
+  function settings(where:string,index=selected){
+    selected=index;panel=where
+    if(studio&&!studio.closed){send({type:'panel',panel,selected});studio.focus();return}
+    studio=openEditor()
+    blocked=!studio
+  }
+  function receive(e:MessageEvent){
+    if(e.origin!==location.origin||!studio||e.source!==studio)return
+    const m=e.data
+    if(m.type==='ready')send({type:'panel',panel,selected})
+    if(m.type==='preview'){
+      if(lab?.view!==m.value.view)screen=m.value.view
+      lab=m.value;selected=m.value.selected
+    }
+    if(m.type==='close'){lab=undefined;drag=undefined;interim=undefined;studio=null}
+  }
+  let drag=$state.raw<{id:number,x:number,y:number,op:'move'|'nw'|'se',tiles:Rect[],pointer:number}>()
+  let interim=$state.raw<Rect[]>()
+  function start(e:PointerEvent,index:number,op:'move'|'nw'|'se'){
+    if(!lab?.edit||drag||e.button!==0)return
+    e.preventDefault();e.stopPropagation()
+    selected=index;send({type:'select',index})
+    if(!lab.resize&&op!=='move')return
+    const element=e.currentTarget as HTMLElement
+    element.setPointerCapture(e.pointerId)
+    drag={id:index,x:e.clientX,y:e.clientY,op,tiles:clone(display.tiles),pointer:e.pointerId}
+  }
+  function move(e:PointerEvent){
+    if(!drag||e.pointerId!==drag.pointer)return
+    const {id,x,y,tiles,op}=drag
+    interim=geometry(tiles,id,op,(e.clientX-x)*1340/size,(e.clientY-y)*1340/size,lab?.snap)
+  }
+  function end(e:PointerEvent){
+    if(!drag||e.pointerId!==drag.pointer)return
+    if(interim&&lab&&e.type!=='pointercancel'){
+      lab.display.tiles=interim
+      send({type:'tiles',index:drag.id,tiles:interim})
+    }
+    drag=undefined;interim=undefined
+  }
+  function place(t:Rect,index:number){
+    const gap=display.gap
+    const w=t.width-gap,h=t.height-gap
+    const r=t.shape==='square'?0:t.shape==='round'?38:t.shape==='default'?display.radius:999
+    const scale=t.shape==='circle'?Math.min(index<16?1:2,Math.min(w,h)/(index<16?150:index===16?440:372)):
+      index<16?Math.min(1,w/165,h/133):index===16?Math.min(w/(display.twelveHour?370:310),h/(display.hideDial?180:365)):Math.min(w/322,h/273)
+    return 'left:'+t.x/W*100+'%;top:'+t.y/H*100+'%;width:'+t.width/W*100+'%;height:'+t.height/H*100+'%;--pad-gap:'+gap/40+'em;--curve:'+r/20+'em;--scale:'+scale+';--accent-tile:'+display.accent
+  }
+  onMount(()=>{
+    const resize=()=>{
+      width=window.visualViewport?.width??window.innerWidth;height=window.visualViewport?.height??window.innerHeight
+      full=!!document.fullscreenElement
+      if(studio?.closed){studio=null;lab=undefined;interim=undefined}
     }
     resize()
     window.addEventListener('resize',resize)
+    window.addEventListener('focus',resize)
     window.visualViewport?.addEventListener('resize',resize)
     document.addEventListener('fullscreenchange',resize)
-    const close = connect(event => {
-      if (event.kind === 'snapshot') {
-        deck = event.data
-        online = true
-        feedback = {}
-        for (const f of Object.values(deck.results)) if (f.status === 'running') show(f)
-      } else if (event.kind === 'media' && deck) deck.media = event.data
-      else if (event.kind === 'result') show(event.data)
-    }, auth => { online = false; locked = auth })
-    return () => {
-      close()
-      timers.forEach(t => clearTimeout(t))
-      window.removeEventListener('resize',resize)
+    const close=connect(event=>{
+      if(event.kind==='snapshot'){
+        deck=event.data;online=true;feedback={}
+        for(const f of Object.values(deck.results))if(f.status==='running')show(f)
+      }else if(event.kind==='home'&&deck)deck.connection=event.data
+      else if(event.kind==='media'&&deck)deck.media=event.data
+      else if(event.kind==='result')show(event.data)
+    },auth=>{online=false;locked=auth})
+    return ()=>{
+      close();timers.forEach(t=>clearTimeout(t))
+      window.removeEventListener('resize',resize);window.removeEventListener('focus',resize)
       window.visualViewport?.removeEventListener('resize',resize)
       document.removeEventListener('fullscreenchange',resize)
     }
   })
 </script>
 
-<svelte:window onkeydown={e => { if(e.key==='Escape') ruler=false }}/>
-{#if locked || !deck}
+<svelte:window onmessage={receive} onpointermove={move} onpointerup={end} onpointercancel={end} onkeydown={e=>{if(e.key==='Escape'){ruler=false;blocked=false;drag=undefined;interim=undefined}}}/>
+{#if locked||!deck}
   <section class="pair">
     {#if locked}<LockKeyhole/>{:else}<LayoutGrid/>{/if}
     <h1>Macro Deck</h1>
-    <p>{locked ? 'Open the private link from the Macro Deck console on this PC.' : 'Connecting to the local deck…'}</p>
+    <p>{locked?'Open the private link from the Macro Deck console on this PC.':'Connecting to the local deck…'}</p>
   </section>
 {:else}
-  <main class={{preview}} style:width={size+'px'} style:height={size/ratio+'px'} style:font-size={size/67+'px'}>
+  <main class={{preview}} style:width={size+'px'} style:height={size/ratio+'px'} style:font-size={size/67+'px'}
+    style:--mint={display.accent} style:--bg={display.background} style:--pad={display.surface}
+    style:--button-icon={display.iconSize/20+'em'} style:--button-label={display.fontSize/20+'em'}>
     <header>
       <LayoutGrid class="brand"/><h1>Macro Deck</h1>
-      <span class="profile"><Layers/>{deck.profile}</span>
+      <nav class="tabs" aria-label="Dashboard">
+        <button aria-pressed={!isHome} onclick={()=>screen='deck'}><Layers/>{lab?.profile||deck.profile}</button>
+        {#if home?.enabled}<button aria-pressed={!!isHome} onclick={()=>screen='home'}><House/>Home</button>{/if}
+      </nav>
       <div class="tools">
-        <span class={['connection',{offline: !online}]}>{online ? 'Connected' : 'Reconnecting'}</span>
-        {#if !deck.live}<span class="mode"><FlaskConical/>Dry run</span>{/if}
-        <button title="Calibrate display" aria-label="Calibrate display" aria-pressed={preview} onclick={() => ruler=!ruler}><Ruler/></button>
-        {#if document.fullscreenEnabled}
-          <button title="Toggle fullscreen" aria-label="Toggle fullscreen" onclick={fullscreen}>{#if full}<Minimize/>{:else}<Maximize/>{/if}</button>
-        {/if}
+        <span class={['connection',{offline:!online}]}>{online?'Connected':'Reconnecting'}</span>
+        {#if lab}<span class="mode"><PencilRuler/>{lab.edit?'Editing':'Test mode'}</span>
+        {:else if !deck.live}<span class="mode"><FlaskConical/>Dry run</span>
+        {:else}<span class="live-badge">Live</span>{/if}
+        <button title="Calibrate display" aria-label="Calibrate display" aria-pressed={preview} onclick={()=>ruler=!ruler}><Ruler/></button>
+        <button class="edit-tool" title="Edit the layout in a separate window" aria-label="Edit layout" onclick={()=>settings('layout')}><PencilRuler/><span>Edit UI</span></button>
+        <button title="Settings" aria-label="Settings" onclick={()=>settings('general')}><Settings2/></button>
+        {#if document.fullscreenEnabled}<button title="Toggle fullscreen" aria-label="Toggle fullscreen" onclick={fullscreen}>{#if full}<Minimize/>{:else}<Maximize/>{/if}</button>{/if}
       </div>
     </header>
-    <div class="board">
-      <section class="grid" aria-label="Macro slots">
-        {#each deck.slots as button}
-          {#if button}
-            {const Icon = $derived(icons[button.icon] || AppWindow)}
-            {const f = $derived(feedback[button.id])}
-            <button class={['pad',{bad: f && failed(f), feedback: !!f}]} style:--accent={button.color}
-              data-id={button.id} disabled={!online} onclick={() => run(button.id)} aria-label={button.label}>
-              {#if f && failed(f)}<CircleAlert/>
-              {:else if f && f.status !== 'running'}<Check/>
-              {:else if f}<X/>
-              {:else}<Icon/>{/if}
-              <span aria-live="polite">{f ? f.message || message[f.status] : button.label}</span>
-            </button>
-          {:else}
-            <div class="empty" aria-hidden="true"><Plus/></div>
+    {#if isHome && home}
+      <Home options={home} connection={deck.connection} {feedback} {online} {run} configure={()=>settings('home')}/>
+    {:else}
+      <div class={['board',{editing:lab?.edit,lines:lab?.grid&&lab.edit}]}>
+        {#each (interim||display.tiles) as t,i}
+          {const b=$derived(buttons[i])}
+          {const f=$derived(b?feedback[b.id]:null)}
+          {const hide=$derived(i===16?display.hideClock:i===17?display.hideMedia:!b&&display.hideEmpty)}
+          {#if !hide||lab?.edit}
+            <div class={['tile',{selected:lab?.edit&&selected===i,hidden:hide,circular:t.shape==='circle'}]} data-slot={i} style={place(t,i)}>
+              {#if i===16}
+                <Clock twelve={display.twelveHour} hideDial={display.hideDial}/>
+              {:else if i===17}
+                <section class="media panel" aria-label="Spotify">
+                  <div class="source"><AudioLines/>Spotify</div>
+                  <div class="song" aria-live="polite">
+                    <strong>{mediaResult?mediaResult.message||message[mediaResult.status]:player?.available?player.title||'No track playing':'No active session'}</strong>
+                    <span>{player?.available?player.artist||player.playback:'Open Spotify on this PC'}</span>
+                  </div>
+                  <div class="transport">
+                    <button disabled={!online||!player?.available||lab?.edit} aria-label="Previous track" onclick={()=>run('media:previous')}><SkipBack/></button>
+                    <button class="primary" disabled={!online||!player?.available||lab?.edit} aria-label={playing?'Pause':'Play'} onclick={()=>run('media:toggle')}>{#if playing}<Pause/>{:else}<Play/>{/if}</button>
+                    <button disabled={!online||!player?.available||lab?.edit} aria-label="Next track" onclick={()=>run('media:next')}><SkipForward/></button>
+                  </div>
+                </section>
+              {:else if b}
+                {const Icon=$derived(icons[b.icon]||icons.app)}
+                <button class={['pad',{bad:f&&failed(f),feedback:!!f}]} style:--accent={b.color}
+                  data-id={b.id} disabled={!online||lab?.edit} onclick={()=>run(b.id)} aria-label={b.label}>
+                  {#if f&&failed(f)}<CircleAlert/>{:else if f&&f.status!=='running'}<Check/>{:else if f}<X/>{:else if b.picture}<Photo picture={b.picture} full/>{:else}<Icon/>{/if}
+                  {#if !display.hideLabels||f}<span aria-live="polite">{f?f.message||message[f.status]:b.label}</span>{/if}
+                </button>
+              {:else}
+                <button class="empty" aria-label={'Add button to slot '+(i+1)} onclick={()=>settings('buttons',i)}><Plus/></button>
+              {/if}
+              {#if lab?.edit}
+                <button class="move-zone" aria-label={'Move '+(b?.label||'widget '+(i+1))}
+                  onpointerdown={e=>start(e,i,'move')} onclick={()=>{selected=i;send({type:'select',index:i})}}></button>
+                {#if selected===i&&lab.resize}
+                  <button class="grip nw" aria-label="Resize top left" onpointerdown={e=>start(e,i,'nw')}><MoveDiagonal2/></button>
+                  <button class="grip se" aria-label="Resize bottom right" onpointerdown={e=>start(e,i,'se')}><MoveDiagonal2/></button>
+                {/if}
+              {/if}
+            </div>
           {/if}
         {/each}
-      </section>
-      <aside>
-        <Clock/>
-        <section class="media panel" aria-label="Spotify">
-          <div class="source"><AudioLines/>Spotify</div>
-          <div class="song" aria-live="polite">
-            <strong>{mediaResult ? mediaResult.message || message[mediaResult.status] : player?.available ? player.title || 'No track playing' : 'No active session'}</strong>
-            <span>{player?.available ? player.artist || player.playback : 'Open Spotify on this PC'}</span>
-          </div>
-          <div class="transport">
-            <button disabled={!online||!player?.available} aria-label="Previous track" onclick={()=>run('media:previous')}><SkipBack/></button>
-            <button class="primary" disabled={!online||!player?.available} aria-label={playing ? 'Pause' : 'Play'} onclick={()=>run('media:toggle')}>{#if playing}<Pause/>{:else}<Play/>{/if}</button>
-            <button disabled={!online||!player?.available} aria-label="Next track" onclick={()=>run('media:next')}><SkipForward/></button>
-          </div>
-        </section>
-      </aside>
-    </div>
+      </div>
+    {/if}
   </main>
+  {#if blocked}<button class="warning" onclick={()=>blocked=false}>Allow pop-ups for Macro Deck, then open Settings again.</button>{/if}
   {#if preview && target>fit}<div class="warning">Scaled to fit · enlarge the window for physical size</div>{/if}
   {#if ruler}
     <div class="shade">

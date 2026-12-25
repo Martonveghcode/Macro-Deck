@@ -12,12 +12,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"macrodeck"
 	"macrodeck/internal/config"
+	"macrodeck/internal/home"
 	"macrodeck/internal/macros"
 	"macrodeck/internal/media"
 	"macrodeck/internal/server"
@@ -37,8 +39,13 @@ func run() error {
 	dev := flag.Bool("dev", false, "serve web/dist from disk in dry run")
 	stdio := flag.Bool("stdio", false, "accept stats and stop on standard input")
 	flag.Parse()
+	root := filepath.Join(os.Getenv("LOCALAPPDATA"), "MacroDeck")
+	custom := *path != ""
+	if !custom {
+		*path = filepath.Join(root, "deck.local.json")
+	}
 	data := assets.Default
-	if *path != "" {
+	if _, stat := os.Stat(*path); custom || !os.IsNotExist(stat) {
 		var err error
 		data, err = config.Read(*path, 2<<20)
 		if err != nil {
@@ -49,8 +56,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// A default-only launch cannot activate live execution.
-	if *path == "" || *dev {
+	d.Defaults()
+	if *dev {
 		d.Live = false
 	}
 	web, err := fs.Sub(assets.Web, "web/dist")
@@ -63,16 +70,26 @@ func run() error {
 	store := state.New(d)
 	player := media.New()
 	engine := macros.New(d, native.Runner{}, player, store)
-	srv, err := server.Listen(d.Port, web, store, engine)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	opt, err := home.LoadOptions(filepath.Join(root, "home.local.json"))
+	if err != nil {
+		return err
+	}
+	ha := home.New(ctx, opt.Server, filepath.Join(root, "home.dpapi"), store.Home)
+	ha.Configure(opt)
+	defer ha.Close()
+	engine.UseHome(ha)
+	editor := server.NewEditor(d, *path, *dev, engine, store, ha)
+	srv, err := server.Listen(d.Port, web, store, engine, editor)
 	if d.Port == 8765 && errors.Is(err, windows.WSAEADDRINUSE) {
 		slog.Warn("port 8765 is busy, trying loopback port 8766")
-		srv, err = server.Listen(8766, web, store, engine)
+		srv, err = server.Listen(8766, web, store, engine, editor)
 	}
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	ha.Enable(d.Home.Enabled)
 	go func() {
 		if err := player.Run(ctx, store.Media); err != nil && ctx.Err() == nil {
 			slog.Warn("Windows media unavailable", "error", err)

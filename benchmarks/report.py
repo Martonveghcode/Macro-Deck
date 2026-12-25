@@ -20,7 +20,7 @@ args.add_argument('--draft',action='store_true',help='render the current samples
 draft=args.parse_args().draft
 report=ROOT/'reports'
 report.mkdir(exist_ok=True)
-output=ROOT/'work'/'draft.pdf' if draft else report/'Macro-Deck.pdf'
+output=ROOT/'work'/'draft.pdf' if draft else report/'Macro-Deck-v2.pdf'
 fontdir=Path(os.environ['WINDIR'])/'Fonts'
 for name,file in [('Arial','arial.ttf'),('ArialBold','arialbd.ttf')]:
     pdfmetrics.registerFont(TTFont(name,str(fontdir/file)))
@@ -194,14 +194,14 @@ def stats_row(name,v):
     return (name,str(len(v)),f'{median(v):.3f}',f'{p95(v):.3f}',f'{max(v):.3f}')
 table(457,[193,53,92,80,CW-418],[('Elapsed time','Trials','Median ms','p95 ms','Peak ms')]+
     [stats_row(name,col(start,key)) for name,key in [('Listener ready','listener_ms'),('First health response','health_ms'),('Graceful exit','shutdown_ms')]],align=(1,2,3,4))
-para(565,'Each trial started a new process. Timings include process creation and loopback setup. Startup excludes browser rendering and asynchronous Spotify discovery. Exit was measured from the stop command until the process returned.')
+para(565,'Each trial started a new process. Timings include process creation and loopback setup. Startup excludes browser rendering, Spotify discovery and the Home Assistant handshake. Exit was measured from the stop command until the process returned.')
 heading(642,'Release scope')
-para(667,f'The {env["exe_bytes"]:,}-byte executable embeds the browser assets and the twelve selected KeyWeft bindings. It needs a browser and standard Windows components. Node.js, Go and the measurement tools are build or test dependencies only.')
-para(732,'The shipped deck starts in dry run. The two live test routes launched only a dedicated marker program. The test PC had no active Spotify session, so playback and track changes remain unverified.')
+para(667,f'The {env["exe_bytes"]:,}-byte executable embeds the browser assets and the sample deck. It needs a browser and standard Windows components. Node.js, Go and the measurement tools are build or test dependencies only.')
+para(732,'The sample deck starts in dry run. The two live test routes launch only the dedicated marker program. The benchmark excludes physical Home Assistant devices, live Spotify commands and image editing.')
 newpage()
 
 # Idle behavior
-title('Idle memory and CPU',f'One backend ran for {run_duration:.1f} minutes. It was alone for {idle_min:g} minutes, then hosted a Chromium dashboard for {screen_min:g} minutes. The dashed lines mark the browser connection.')
+title('Idle memory and CPU',f'One backend ran for {run_duration:.1f} minutes. It ran without a browser for {idle_min:g} minutes, then with Chromium for {screen_min:g} minutes. The dashed line marks the browser connection. The editor window stayed closed.')
 heading(142,'Resident private memory in MB')
 chart(186,107,[('Backend',points(idle,'uss',1e-6),teal),('Backend and browser',points(screen,'combined_uss',1e-6),blue)],ceil(max(col(idle,'combined_uss'))/1e6/20)*20,0)
 heading(361,'CPU as a percentage of the whole machine')
@@ -271,7 +271,7 @@ for name,rows in phases:
         f'{delta(rows,"rx_bytes"):,}',f'{delta(rows,"tx_bytes"):,}',str(delta(rows,'requests'))))
 table(358,[123,64,80,82,74,CW-423],activity,align=(1,2,3,4,5),step=21)
 first=screen[0]
-para(502,f'Traffic counts are HTTP bytes during each sampling window. Loading the dashboard separately used {int(first["requests"])-int(alone[-1]["requests"])} requests, {int(first["rx_bytes"])-int(alone[-1]["rx_bytes"]):,} bytes received and {int(first["tx_bytes"])-int(alone[-1]["tx_bytes"]):,} sent. Each timed command also generated one health check from the measurement driver.')
+para(502,f'Traffic covers loopback HTTP bytes. It excludes the Home Assistant link. Dashboard startup used {int(first["requests"])-int(alone[-1]["requests"])} requests, {int(first["rx_bytes"])-int(alone[-1]["rx_bytes"]):,} bytes received and {int(first["tx_bytes"])-int(alone[-1]["tx_bytes"]):,} sent. The driver issued one health check per command.')
 heading(581,'Threads, goroutines and handles')
 resource_table=[('Backend phase','Threads','Goroutines','Handles','Peak MB')]
 for name,rows in phases:
@@ -294,7 +294,7 @@ final=recovery[-1]
 settled=subset(recovery,'recovery')
 cooldown=round(float(final['phase_s'])-float(batches[-1]['phase_s']))
 para(383,f'The backend ended the {cooldown}-second cooldown with {final["handles"]} handles and {final["goroutines"]} goroutines. The last five batches ranged from {min(col(batches[-5:],"handles")):.0f} to {max(col(batches[-5:],"handles")):.0f} handles. A separate 1,000-reconnect run ended with {reconnect[-1]["goroutines"]} goroutines and {reconnect[-1]["handles"]} handles after 15 seconds.')
-para(452,'Windows retained more handles after the load ended. Counts leveled off across the later batches and goroutines returned to baseline. These observations cannot rule out a slower leak or identify the owner of every handle.')
+para(452,f'The first sample recorded {recovery[0]["handles"]} handles and {recovery[0]["goroutines"]} goroutines. The last three cooldown samples recorded {span(settled[-3:],"handles")} handles and {span(settled[-3:],"goroutines")} goroutines. A longer run is needed to rule out slow leaks.')
 heading(527,'Idle trend')
 def trend(rows):
     a=mb(rows[:min(12,len(rows))])
@@ -302,12 +302,12 @@ def trend(rows):
     return f'{a:.3f} to {b:.3f} MB'
 para(552,f'Comparing the first and last 12 measurements in each phase, mean backend private working set moved from {trend(alone)} without a browser and from {trend(screen)} with the dashboard open. The browser tree moved from {mb(screen[:12],"browser_uss"):.2f} to {mb(screen[-12:],"browser_uss"):.2f} MB.')
 heading(639,'Profiling')
-para(665,'A separate Go profile included both a loopback client and the server. Windows calls and runtime synchronization accounted for substantial CPU samples. Header parsing, setting and cloning were prominent allocation sites. Allocation totals include reclaimed memory.')
-para(746,'The measured response times support keeping standard HTTP and the bounded event queues. Reprofile before adding custom pools or a different transport.',color=muted)
+para(665,'The optional Go profile includes both a loopback client and the server. Review CPU and heap summaries separately for Windows calls, runtime synchronization, request parsing and other allocation sites. Allocation totals include reclaimed memory.')
+para(746,'Compare service times across repeated runs before changing the transport or queue sizes.',color=muted)
 newpage()
 
 # System design
-title('Implementation architecture','One Windows process serves the dashboard and owns all native actions. The browser has access to display metadata, status changes and a fixed set of commands.')
+title('Implementation architecture','One Windows process serves both browser windows and runs the command engine. It owns the native adapters, profile file and connection to the existing Home Assistant server.')
 def node(x,y,width,name,sub,color=teal):
     canvas.setStrokeColor(HexColor(color))
     canvas.setLineWidth(1)
@@ -323,7 +323,7 @@ def arrow(x1,y1,x2,y2):
     for s in (-1,1):
         rule(x2,y2,x2-5*dx+s*3*dy,y2-5*dy-s*3*dx,muted,1)
 center=W/2
-node(L+105,129,CW-210,'Browser dashboard','Svelte, TypeScript, CSS and Lucide',blue)
+node(L+105,129,CW-210,'Dashboard and settings','Svelte, TypeScript, CSS and Lucide',blue)
 arrow(center-52,181,center-52,218)
 arrow(center+52,218,center+52,181)
 label(center-62,203,'REST',9.5,color=muted,align='right')
@@ -342,39 +342,56 @@ arrow(L+112,384,L+112,412)
 arrow(center+37,357,center+37,384)
 rule(center+37,384,R-112,384,muted,1)
 arrow(R-112,384,R-112,412)
-node(L,412,224,'Win32 actions','ShellExecuteExW, CreateProcessW, SendInput')
-node(R-224,412,224,'Windows media sessions','Spotify events, metadata and controls')
+arrow(center,357,center,412)
+node(L,412,155,'Win32 actions','Launch, open and type')
+node(center-78,412,156,'Home Assistant','WebSocket and REST')
+node(R-155,412,155,'Windows media','Spotify events and controls')
 arrow(R-38,412,R-38,357)
 heading(507,'Command and state flow')
-para(532,'The browser sends a registered ID with no request body. The engine allows three concurrent actions by default and rejects duplicates while they run. The server acknowledges the request with a run number. Each subscriber receives the result over its existing stream.')
+para(532,'The browser sends a registered macro ID or a validated Home command. The engine accepts up to three concurrent actions by default and rejects a repeated ID while it runs. The server returns a run number. Each subscriber receives the result over its existing stream.')
 para(602,'A single lock orders subscription, snapshot creation and changes. The state store skips unchanged values. Each of up to 16 clients can queue 32 events. Slow clients disconnect and receive a new snapshot when they reconnect.')
 heading(680,'Windows integration')
 para(706,'The executable embeds the Vite build and a safe default configuration. A dedicated WinRT thread owns session objects and removes event handlers on shutdown. The local browser clock updates at minute boundaries. A cancelled Windows launch may still complete after its deadline.')
 newpage()
 
 # Profile
-title('Main profile','KeyWeft-20261225T140950.357Z.json supplied the twelve Standard bindings. Both executable paths existed during testing. Local JSON preserves all original action types and values.')
-shot=report/'Dashboard.png'
+title('Sample profile','The default profile contains example website buttons. Edit the assignments locally with Settings. No personal profile or Home Assistant connection information is bundled.')
+shot=ROOT/'work'/'Deck-v2.png'
 if not shot.exists():shot=ROOT/'work'/'deck-1340.png'
 if shot.exists():
     canvas.drawImage(str(shot),L,H-127-298,width=CW,height=298,preserveAspectRatio=True,anchor='c',mask='auto')
 else:
     para(226,'The dashboard image is optional. Run the browser layout test before generating this page to include it.')
-heading(463,'Slot assignments and source scan IDs')
-mapping=[('Slot','Label','Scan','Action','Destination')]
+heading(463,'Example assignments')
+mapping=[('Slot','Label','Action','Icon')]
 deck=json.loads((ROOT/'config'/'deck.json').read_text(encoding='utf-8-sig'))
 items={m['id']:m for m in deck['macros']}
-scans=[337,75,77,76,327,83,73,72,339,79,70,284]
-destinations=['Inbox for account 0','Document home','Spreadsheet home','Presentation home','Classroom for account 1','ankiw.exe','GitHub home','zen.exe','Subscriptions feed','Chess.com home','Typing practice','Yahoo Finance']
 for i,slot in enumerate(deck['slots'][:12]):
     m=items[slot]
-    mapping.append((i+1,m['label'],scans[i],m['action']['type'].capitalize(),destinations[i]))
-table(488,[45,106,56,95,CW-302],mapping,step=19,size=10)
-para(752,'Slots 13 through 16 remain empty. The only Hypershift binding opened Google Tasks, outside this release. Personal text and lighting scripts were also excluded.',color=muted)
+    mapping.append((i+1,m['label'],m['action']['type'].capitalize(),m['icon']))
+table(488,[45,150,115,CW-310],mapping,step=19,size=10)
+para(752,'Tap an empty slot to add a button. You can import your own icon image, adjust size, zoom and position, or choose a built-in symbol.',color=muted)
+newpage()
+
+# New in the PC editor
+title('Editing the dashboard','Open Edit UI on the main toolbar to work in a separate window. The dashboard previews changes as you make them. Closing the editor ends the simulation.')
+image=ROOT/'work'/'Studio.png'
+if image.is_file():
+    canvas.drawImage(str(image),L,H-137-315,width=322,height=315,preserveAspectRatio=True,anchor='c',mask='auto')
+    x=L+340
+    label(x,152,'Layout lab',12,True,teal)
+    para(176,'Drag a tile onto another to swap positions. Drag either highlighted corner to resize a tile. The same controls work for the clock and Spotify.',x=x,width=R-x)
+    label(x,298,'Test taps',12,True,teal)
+    para(322,'Try the success and failure states without running a macro. An open preview protects the paired tab. Other tabs follow the saved execution mode.',x=x,width=R-x)
+heading(500,'Saving a profile')
+para(526,'Use the plus sign in an empty slot to add a website, Windows application, file, text or Home Assistant command. The Windows file chooser authorizes new local file and application paths. The appearance panel controls colors, spacing, text and clock style.')
+para(600,'Save changes validates the draft and compares its revision against the current profile. A successful save updates the local file and publishes a new snapshot. The previous saved profile remains available as a backup. Discarding a draft leaves the last save in effect.')
+heading(684,'Checks performed')
+para(710,'Chromium tests resized a tile by touch, changed its shape, swapped positions with a mouse and simulated both success and failure. The tests also added website and Home buttons, changed the clock format and verified undo, redo, save, reload and discard on a temporary profile.')
 newpage()
 
 # Environment and scope
-title('Test conditions and next steps',f'The idle run began on {t0.strftime("%d %B %Y at %H:%M:%S")} local time. Raw samples, profiling summaries and the release fingerprint are stored in benchmarks/raw.')
+title('Test conditions and next steps',f'The idle run began on {t0.strftime("%d %B %Y at %H:%M:%S")} local time. Raw samples, profiling summaries and the release fingerprint are stored in benchmarks/raw-v2.')
 heading(145,'Test environment')
 table(170,[127,CW-127],[
     ('Component','Observed setup'),
@@ -385,13 +402,13 @@ table(170,[127,CW-127],[
     ('Frontend','Svelte 5.63.0, TypeScript 5.9.3, Vite 8.4.6, Lucide 1.96.0'),
     ('Browser',f'Headless Chromium {env["chromium"]}, 1340 × 800'),
     ('Measurement',f'Python {env["python"]}, psutil {env["psutil"]}, Playwright 1.58.2'),
-    ('Loopback',f'127.0.0.1 on port {env["port"]}.' + (' ClockR occupied port 8765 in the first test.' if env['port']==8766 else ''))],step=21.5)
+    ('Loopback',f'127.0.0.1 on port {env["port"]}.' + (' The default port was in use.' if env['port']==8766 else ''))],step=21.5)
 heading(387,'Method and coverage')
 para(412,f'Idle counters were sampled every {env["sampling"]["interval"]} seconds. Activity samples were taken roughly once per second. CPU time is divided by elapsed time and {env["logical"]} logical processors. Browser totals include the isolated Chromium tree. Controller processes, existing applications and the Windows file cache are outside the process totals.')
-para(495,'Go race checks passed. Tests covered the real backup, both binding layers, invalid input, cancellation, overload, SSE recovery, shutdown, Win32 launches and the media manager. Isolated fixtures verified media buttons and dispatch. Unicode batches were checked without sending keys.')
-para(575,'Chromium showed four rows and four columns without clipped labels at 1340 × 800, 960 × 573, 1024 × 520, 800 × 480 and 1920 × 1080. The calibrated size formula was tested. Physical size still requires a ruler on the intended monitor.')
+para(495,'Use the test script to verify the build independently. It covers API validation, cancellation, overload, stream recovery, restart behavior, Win32 dispatch and media controls. The optional backup and Home Assistant checks need local setup.')
+para(575,'The browser test checks five landscape viewports, touch resizing, screenshot compression and the saved layout. See the latest test output for pass and fail results. Verify the physical size on the intended monitor with a ruler.')
 heading(655,'Remaining work')
-para(679,'Verify playback and metadata against an active Spotify desktop session. Test focus transfer with a disposable text editor. Check Silk viewport behavior on the physical Echo Show before enabling remote access.')
+para(679,'Verify playback with an active Spotify desktop session, test focus transfer with a disposable text editor and check the intended display on physical hardware.')
 para(747,'Keep the listener on loopback. Add encrypted transport, device pairing and revocation before exposing any LAN route. Extend the recovery test to several hours before unattended use.',color=muted)
 canvas.save()
 print(output)

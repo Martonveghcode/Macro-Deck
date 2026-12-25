@@ -6,3 +6,13 @@
 tests/sandbox/*.exe
 tests/sandbox/*.done
 *.local.json
+*.json.bak
+*.dpapi
+/reports/
+/benchmarks/raw*/
+/config/*.local.*
+*.lnk
+*.bak
+.env
+.env.*
+!.env.example

@@ -1,5 +1,5 @@
-// Package server exposes one authenticated loopback origin. Commands never
-// accept action values, paths, request bodies or query parameters.
+// Package server exposes one authenticated loopback origin. The command
+// endpoint accepts registered IDs only. Editing uses dedicated routes.
 package server
 
 import (
@@ -36,7 +36,7 @@ type Server struct {
 	stop             context.CancelFunc
 }
 
-func Listen(port int, web fs.FS, store *state.Store, engine Engine) (*Server, error) {
+func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*Editor) (*Server, error) {
 	ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return nil, err
@@ -45,12 +45,18 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine) (*Server, er
 	s := &Server{store: store, engine: engine, key: rand.Text(), host: ln.Addr().String(), stop: stop}
 	s.listener = counterListener{ln, s}
 	mux := http.NewServeMux()
+	for _, ed := range editors {
+		ed.routes(mux)
+	}
 	mux.HandleFunc("GET /api/events", s.stream)
 	mux.HandleFunc("POST /api/run/{id}", s.start)
 	mux.HandleFunc("DELETE /api/run/{id}/{run}", s.cancel)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]bool{"ok": true}) })
 	static := http.FileServerFS(web)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/settings" {
+			r.URL.Path = "/"
+		}
 		if strings.HasPrefix(r.URL.Path, "/assets/") && !strings.HasSuffix(r.URL.Path, "/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else if r.URL.Path != "/" {
@@ -80,7 +86,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		if r.ContentLength != 0 || len(r.TransferEncoding) > 0 {
+		edit := r.Method == "PUT" && (r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action")
+		if !edit && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
 			http.Error(w, "no body allowed", 413)
 			return
 		}
@@ -91,6 +98,16 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.key)) != 1 {
 			http.Error(w, "authentication required", 401)
 			return
+		}
+		if edit || strings.HasPrefix(r.URL.Path, "/api/pick/") || (r.Method == "DELETE" && r.URL.Path == "/api/home/token") {
+			if origin != "http://"+s.host {
+				http.Error(w, "local editor only", 403)
+				return
+			}
+			if edit && r.Header.Get("Content-Type") != "application/json" {
+				http.Error(w, "JSON required", 415)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

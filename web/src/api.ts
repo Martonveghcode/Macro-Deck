@@ -1,10 +1,13 @@
-export type Button = { id: string, label: string, icon: string, color: string }
+export type Picture = {data:string,zoom:number,x:number,y:number,size:number}
+export type Button = { id: string, label: string, icon: string, color: string, picture?:Picture }
 export type Media = { available: boolean, title: string, artist: string, playback: string }
 export type Result = { id: string, run: number, status: string, message?: string }
-export type Snapshot = { profile: string, live: boolean, slots: (Button | null)[], media: Media, results: Record<string, Result> }
+import type { Display, HomeOptions, Connection } from './model'
+export type Snapshot = { profile: string, live: boolean, slots: (Button | null)[], media: Media, results: Record<string, Result>, display:Display, home:HomeOptions, connection:Connection, revision:number }
 type Update = { seq: number } & (
   { kind: 'snapshot', data: Snapshot } |
   { kind: 'media', data: Media } |
+  { kind: 'home', data: Connection } |
   { kind: 'result', data: Result }
 )
 
@@ -16,6 +19,15 @@ if (fragment) {
 }
 const key = sessionStorage.getItem('deck.key')
 const headers = { Authorization: 'Bearer ' + key }
+
+export function openEditor() {
+  return window.open('/settings#'+key, 'macrodeck-settings', 'popup=yes,width=870,height=850,resizable=yes,scrollbars=yes')
+}
+export async function api<T=void>(path:string,method='GET',body?:unknown,extra:Record<string,string>={}):Promise<T>{
+  const res=await fetch('/api/'+path,{method,headers:{...headers,'Content-Type':'application/json',...extra},body:body===undefined?undefined:JSON.stringify(body)})
+  if(!res.ok)throw new Error((await res.text()).trim() || 'Request failed')
+  return res.status===204?undefined as T:await res.json()
+}
 
 export async function execute(id: string, cancelRun?: number) {
   const path = '/api/run/' + id + (cancelRun ? '/' + cancelRun : '')

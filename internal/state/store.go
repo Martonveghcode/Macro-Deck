@@ -5,6 +5,7 @@ package state
 import (
 	"encoding/json"
 	"macrodeck/internal/config"
+	"macrodeck/internal/home"
 	"sync"
 )
 
@@ -21,11 +22,15 @@ type Result struct {
 	Message string `json:"message,omitempty"`
 }
 type Snapshot struct {
-	Profile string            `json:"profile"`
-	Live    bool              `json:"live"`
-	Slots   []*config.Button  `json:"slots"`
-	Media   Media             `json:"media"`
-	Results map[string]Result `json:"results"`
+	Profile    string            `json:"profile"`
+	Live       bool              `json:"live"`
+	Slots      []*config.Button  `json:"slots"`
+	Media      Media             `json:"media"`
+	Results    map[string]Result `json:"results"`
+	Display    *config.Display   `json:"display,omitempty"`
+	Home       *config.Home      `json:"home,omitempty"`
+	Connection home.View         `json:"connection"`
+	Revision   uint64            `json:"revision"`
 }
 type Event struct {
 	Seq  uint64 `json:"seq"`
@@ -40,7 +45,19 @@ type Store struct {
 }
 
 func New(d config.Deck) *Store {
-	return &Store{now: Snapshot{Profile: d.Profile, Live: d.Live, Slots: d.Layout(), Results: map[string]Result{}}, subs: map[chan []byte]struct{}{}}
+	return &Store{now: Snapshot{Profile: d.Profile, Live: d.Live, Slots: d.Layout(), Display: d.Display, Home: d.Home, Revision: 1, Results: map[string]Result{}}, subs: map[chan []byte]struct{}{}}
+}
+func (s *Store) Settings(d config.Deck, revision uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.now = Snapshot{Profile: d.Profile, Live: d.Live, Slots: d.Layout(), Display: d.Display, Home: d.Home, Revision: revision, Connection: s.now.Connection, Media: s.now.Media, Results: map[string]Result{}}
+	s.publish("snapshot", s.now)
+}
+func (s *Store) Home(v home.View) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.now.Connection = v
+	s.publish("home", v)
 }
 func (s *Store) Media(m Media) {
 	s.mu.Lock()
@@ -54,6 +71,15 @@ func (s *Store) Result(r Result) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if old := s.now.Results[r.ID]; old != r && old.Run <= r.Run {
+		if len(s.now.Results) >= 256 && old.Run == 0 {
+			var oldest string
+			for k, entry := range s.now.Results {
+				if entry.Status != "running" && (oldest == "" || entry.Run < s.now.Results[oldest].Run) {
+					oldest = k
+				}
+			}
+			delete(s.now.Results, oldest)
+		}
 		s.now.Results[r.ID] = r
 		s.publish("result", r)
 	}
