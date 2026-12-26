@@ -1,4 +1,5 @@
 import type { Button } from './api'
+import type { Wallpaper } from './backgrounds/options'
 import { Mail, FileText, Sheet, Presentation, GraduationCap, Brain, CodeXml, Orbit, SquarePlay,
   ChessKnight, Keyboard, ChartNoAxesCombined, Folder, Globe, AppWindow, Type, LampDesk, Lightbulb, Blinds,
   House, Moon, Sun, Power, Star, Music, Monitor, Sparkles, Mouse, Terminal, Coffee, Heart, Lock, Book, Camera,
@@ -12,31 +13,54 @@ export const icons: Record<string, typeof Mail> = { mail: Mail, 'file-text': Fil
   music:Music, monitor:Monitor, sparkles:Sparkles, mouse:Mouse, terminal:Terminal, coffee:Coffee, heart:Heart,
   lock:Lock, book:Book, camera:Camera, headphones:Headphones, film:Film, palette:Palette, gamepad:Gamepad2, rocket:Rocket, timer:Timer }
 export type Rect = {x:number,y:number,width:number,height:number,shape:string,surface?:string}
-export type Display = {tiles:Rect[],columns:number[],rows:number[],free:boolean,accent:string,surface:string,background:string,radius:number,gap:number,iconSize:number,fontSize:number,hideLabels:boolean,hideEmpty:boolean,hideClock:boolean,hideMedia:boolean,hideDial:boolean,twelveHour:boolean}
+export type ClockOptions = {
+  hideClock:boolean,hideDial:boolean,twelveHour:boolean,hideDate?:boolean,
+  clockStyle?:'classic'|'minimal'|'duotone'|'stacked',clockColor?:string,clockAccent?:string,clockSize?:number
+}
+export type Display = ClockOptions & {tiles:Rect[],columns:number[],rows:number[],free:boolean,accent:string,surface:string,background:string,wallpaper?:Wallpaper,radius:number,gap:number,iconSize:number,fontSize:number,hideLabels:boolean,hideEmpty:boolean,hideMedia:boolean}
 export type Preset = {original?:string,description?:string,name:string,steps:string[]}
-export type HomeOptions = { enabled:boolean,presets:Preset[],hidden:string[],order:string[],names:Record<string,string> }
+export type HomeOptions = { hideScenes?:boolean,hideUnavailable?:boolean,enabled:boolean,presets:Preset[],hidden:string[],order:string[],names:Record<string,string> }
 export type Device = {fallback?:Record<string,string>, id:string,name:string,state:string,features:number,position?:number,brightness?:number,color:boolean,dimmable:boolean }
 export type Connection = {status:string,devices:Device[]|null}
 export type Macro = Button & {action:{type:string,value:string}}
-export type Deck = {profile:string,version:number,port:number,live:boolean,workers:number,timeoutMs:number,slots:string[],macros:Macro[],display:Display,home:HomeOptions,images?:Record<string,string>}
+export const STOCKS="@stocks"
+export type Markets={symbols:string[],minutes:number}
+export type Tab = {profile:string,slots:string[],display:Display}
+export type Deck = {profile:string,tabs?:Tab[],markets?:Markets,version:number,port:number,live:boolean,workers:number,timeoutMs:number,slots:string[],macros:Macro[],display:Display,home:HomeOptions,images?:Record<string,string>}
 export type Settings = {deck:Deck,revision:number,server:string,dev:boolean,path:string}
-export type Preview = {pending:string[],profile:string,display:Display,slots:(Button|null)[],home:HomeOptions,selected:number,edit:boolean,resize:boolean,test:boolean,grid:boolean,failure:boolean,view:string}
+export type Preview = {tab:number,tabNames:string[],markets?:Markets,pending:string[],profile:string,display:Display,slots:(Button|null)[],home:HomeOptions,selected:number,edit:boolean,resize:boolean,test:boolean,grid:boolean,failure:boolean,view:string}
 export const W=1294,H=692,GRID_W=924
-export const screenMM=8.7*25.4*67/Math.hypot(67,40)
+export const screens={
+  original:{name:'8.7″ display',inches:8.7,width:1340,height:800},
+  echo11:{name:'Echo Show 11',inches:10.95,width:1920,height:1200}
+}
+export const screenKey=(value:unknown):keyof typeof screens=>value==='echo11'?'echo11':'original'
+export function calibratedSize(key:keyof typeof screens,pixelsPer50mm:number){
+  const {inches,width,height}=screens[key]
+  const scale=inches*25.4*pixelsPer50mm/(50*Math.hypot(width,height))
+  return {width:width*scale,height:height*scale,ratio:width/height}
+}
 export function defaults():Display {
   const tiles=Array.from({length:16},(_,i)=>({x:i%4*231,y:Math.floor(i/4)*173,width:231,height:173,shape:'default'}))
-  tiles.push({x:924,y:0,width:370,height:392,shape:'default'},{x:924,y:392,width:370,height:300,shape:'default'})
+  tiles.push({x:924,y:0,width:370,height:317,shape:'default'},{x:924,y:317,width:370,height:375,shape:'default'})
   return {tiles,columns:[231,231,231,231],rows:[173,173,173,173],free:false,accent:'#58a6ff',surface:'#161b22',background:'#0d1117',radius:6,gap:14,iconSize:48,fontSize:21,hideLabels:false,hideEmpty:false,hideClock:false,hideMedia:false,hideDial:false,twelveHour:false}
 }
 export const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value))
 export const clamp=(n:number,min:number,max:number)=>Math.round(Math.max(min,Math.min(max,n)))
-export function project(d:Deck) {
-  return d.slots.map(id=>{
+export function project(d:Deck,slots=d.slots):(Button|null)[] {
+  return slots.map(id=>{
+    if(id===STOCKS)return {id,label:'Stocks',icon:'chart',color:'#81dac4'}
     const m=d.macros.find(x=>x.id===id)
     return m?{id:m.id,label:m.label,icon:m.icon,color:m.color,picture:m.picture}:null
   })
 }
+export function floatingClock(tiles:Rect[]){
+  const index=tiles.length-2
+  return tiles[index]?.surface==='transparent'?index:-1
+}
 export function geometry(tiles:Rect[],i:number,op:'move'|'se'|'nw',dx:number,dy:number,snap=true,step=snap?8:1){
+  const overlay=floatingClock(tiles)
+  if(i===overlay){snap=false;step=1}
   const next=clone(tiles)
   const t=next[i]
   dx=Math.round(dx/step)*step
@@ -45,11 +69,11 @@ export function geometry(tiles:Rect[],i:number,op:'move'|'se'|'nw',dx:number,dy:
     t.x=clamp(t.x+dx,0,W-t.width)
     t.y=clamp(t.y+dy,0,H-t.height)
     if(!snap)return next
-    const target=tiles.findIndex((other,j)=>i!==j&&t.x+t.width/2>=other.x&&t.x+t.width/2<other.x+other.width&&t.y+t.height/2>=other.y&&t.y+t.height/2<other.y+other.height)
+    const target=tiles.findIndex((other,j)=>i!==j&&j!==overlay&&t.x+t.width/2>=other.x&&t.x+t.width/2<other.x+other.width&&t.y+t.height/2>=other.y&&t.y+t.height/2<other.y+other.height)
     if(target>=0){
       next[i]=at(t,tiles[target])
       next[target]=at(tiles[target],tiles[i])
-    }else if(tiles.some((b,j)=>j!==i&&overlap(t,b)))return clone(tiles)
+    }else if(tiles.some((b,j)=>j!==i&&j!==overlay&&overlap(t,b)))return clone(tiles)
     return next
   }
 
@@ -64,7 +88,7 @@ export function geometry(tiles:Rect[],i:number,op:'move'|'se'|'nw',dx:number,dy:
       continue
     }
     const horizontal=pos==='x'
-    const affected=next.filter(b=>b!==t && (horizontal?b.y<t.y+t.height&&t.y<b.y+b.height:b.x<t.x+t.width&&t.x<b.x+b.width))
+    const affected=next.filter((b,j)=>b!==t && j!==overlay && (horizontal?b.y<t.y+t.height&&t.y<b.y+b.height:b.x<t.x+t.width&&t.x<b.x+b.width))
     let edge=wanted
     for(const b of affected){
       if(op==='se'&&b[pos]>=end)edge=Math.min(edge,b[pos]+b[size]-min)

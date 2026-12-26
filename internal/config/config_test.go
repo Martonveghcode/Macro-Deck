@@ -79,6 +79,37 @@ func TestGridProfiles(t *testing.T) {
 	}
 }
 
+func TestFloatingClock(t *testing.T) {
+	d := baseline(t)
+	d.Defaults()
+	v := d.Display
+	clock := &v.Tiles[len(d.Slots)]
+	clock.Surface, clock.X, clock.Y = "transparent", 750, 200
+	v.ClockStyle, v.ClockColor, v.ClockAccent, v.ClockSize = "stacked", "#ffffff", "#ff8844", 120
+	if err := d.Validate(); err != nil {
+		t.Fatal("transparent clock should overlap both buttons and player", err)
+	}
+	clock.Surface = ""
+	if d.Validate() == nil {
+		t.Fatal("opaque clock overlapped controls")
+	}
+	clock.Surface = "transparent"
+	for _, change := range []func(*Display){
+		func(d *Display) { d.ClockSize = 121 },
+		func(d *Display) { d.ClockSize = 49 },
+		func(d *Display) { d.ClockAccent = "url(test)" },
+		func(d *Display) { d.ClockColor = "red" },
+		func(d *Display) { d.ClockStyle = "bad" },
+	} {
+		bad := *v
+		change(&bad)
+		d.Display = &bad
+		if d.Validate() == nil {
+			t.Error("accepted invalid clock settings")
+		}
+	}
+}
+
 func TestRejectInvalid(t *testing.T) {
 	for _, mutate := range []func(*Deck){
 		func(d *Deck) { d.Version++ }, func(d *Deck) { d.Port = 0 }, func(d *Deck) { d.Workers = 0 },

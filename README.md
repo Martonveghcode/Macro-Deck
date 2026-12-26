@@ -9,7 +9,18 @@ Macro Deck is a local, touchscreen-first dashboard. The Go executable contains t
 3. Choose **Home** for lighting and curtain controls. Choose **Main** to return. The sliders icon opens **Settings**.
 4. To stop the backend, press **Ctrl+C** in the console. Closing a tab leaves the backend running. Each launch creates a new key. Keep it private and use the fresh link after restarting.
 
-The server listens on 127.0.0.1. It requests port 8765 and tries 8766 if the default is busy. The console lists the address in use. Run `scripts\launch.ps1 -NoOpen` for manual navigation, or pass `-Config` and a trusted JSON file. The executable also accepts `-config PATH` and `-open=false`.
+The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 8769 if 8768 is busy. Existing profiles keep their saved port. The console lists the address in use. Run `scripts\launch.ps1 -NoOpen` for manual navigation, or pass `-Config` and a trusted JSON file. The executable also accepts `-config PATH` and `-open=false`.
+
+## Connect an Echo Show in Amazon Silk
+
+1. Connect the display and PC to the same trusted home network. On the PC, open **Settings → General → Echo Show**. Choose the PC's home network address and press **Enable and get code**. If access is already on, press **Get new code**. These changes apply immediately.
+2. In Silk, type the full address shown on the PC, including `http://` and the port. Use the private network address, for example `http://192.168.1.50:8768`. The console link containing `127.0.0.1` and `#` belongs only on the PC.
+3. Enter the eight digits and tap **Connect**. The code works once for up to ten minutes. Five incorrect entries invalidate it. Bookmark the address and allow cookies. One browser stays signed in for up to 90 days across restarts. Clearing cookies, using private browsing or changing the PC address can require pairing again.
+4. Manage access from the PC. Pairing another browser replaces the previous one. **Turn off and forget** disconnects the display and closes the network listener.
+
+If the page cannot load, check the address and port in Settings, keep Macro Deck running, and avoid guest Wi-Fi or network isolation. When the router changes the PC address, enable access again on the current address. If needed, run `scripts\display-firewall.ps1` and approve the Windows prompt. It allows only `outputs\MacroDeck.exe` on TCP 8768 from the local subnet on Private networks. Run it with `-Remove` to remove that rule. A different port requires a matching firewall rule.
+
+**Use a trusted network only.** HTTP leaves the code, session and dashboard traffic unencrypted. Never forward this port to the internet. A signed-in display can trigger real deck actions, media controls and enabled Home actions. Anyone with physical access to it can tap the controls.
 
 ## Edit and test on this PC
 
@@ -21,6 +32,10 @@ Choose **Settings → Layout** and place the settings window beside the dashboar
 - **Test taps** simulates success or failure on the paired dashboard. Turn on **Simulate a failed action** to check error feedback. Normal operation resumes when you leave this mode.
 - **Buttons** lets you select a slot, change a label, icon or action, swap assignments with **Move button**, or remove a button. Tap a **+** on the normal dashboard for a website, Windows app (.exe), file, text or Home Assistant action. Use the Windows picker for a new file or executable. A Home button can target a shortcut, light, curtain or existing scene.
 - **Appearance** controls colors, spacing, corner radius, icon and label size, labels, empty slots, the clock face, time format and Spotify panel. **Layout** sets the shape and background of each button, clock or Spotify panel. Select **Transparent** to hide the panel. Hiding a tile preserves its size and location.
+- In **Appearance → Clock**, choose Classic, Minimal, Duotone or Stacked, set the text and accent colors, and adjust size, date and dial. Turn on **Floating clock**, then select **Position clock** to drag it over the dashboard without moving the grid. Shortcuts beneath it still receive taps outside Arrange mode. A clock with a visible background returns to the sidebar if it would otherwise cover controls with grid snapping on.
+- **Background → Heatwave → Animation speed** controls the waves and tap ripples on both screens. Use 1× for normal motion, 0× to pause and negative values to reverse the waves. Turn on **Separate Echo speed** to set a different rate for paired displays. The preview uses the Echo settings. **Echo noise** defaults to 8% and **PC noise** to 25%. Set either to 0% for smooth waves. Save to apply changes to paired displays.
+- Switch off **Ripple on press** in Heatwave or **Splash on press** in Liquid Ether to keep the background moving without a burst on each tap. The press-only option is suspended while tap effects are off. For ASCII gradient, set **On press** to **None**.
+- **Home Assistant** can hide **More scenes** and **Unavailable** separately. Light buttons show the requested state immediately and fall back to the device state on failure or timeout.
 - **General** includes the profile name, live execution, integration choices, port, parallel actions and timeout. A port change takes effect on restart. The Home Assistant section has the enable switch and local credential controls.
 
 Undo and redo work until you save. **Save changes** writes the profile and updates open dashboards. **Done** closes the window. **Discard & close** drops only the unsaved draft. Credential changes apply immediately. **Reset layout** restores even cell sizes and sidebar positions at the current grid dimensions. **Reset appearance** preserves tile geometry.
@@ -28,13 +43,21 @@ Undo and redo work until you save. **Save changes** writes the profile and updat
 The first save creates `%LOCALAPPDATA%\MacroDeck\deck.local.json`. Subsequent saves keep the previous version beside it with a **.bak** suffix. To restore, stop Macro Deck, copy the current file somewhere safe, then replace it with its backup. When started with an explicit config path the editor writes that file. The [sample deck](config/deck.json) contains only public example websites. The development launcher edits a separate dry-run profile in work.
 
 
+## Tabs and stocks
+
+Open **Settings → Tabs** to create, duplicate, rename, reorder or remove tabs. The first tab stays pinned. Each dashboard keeps its own grid, clock, Spotify widget, and button styling. The wallpaper, Home controls and macro library are shared. Use the tab selector when editing the layout or buttons. Removing a shared shortcut from one tab leaves its other assignments intact.
+
+Choose **New stocks tab** for a large watchlist, or add **Stocks** to a free grid cell. Customize the symbols and refresh interval under **Tabs**. The initial list contains the S&P 500, Dow Jones Industrial Average, Nasdaq Composite and Bitcoin in USD. Changes use the previous available daily close. Save to apply edits.
+
+While a stocks widget is visible, the PC requests saved symbols from Yahoo Finance's public chart endpoint, which has no API key or availability guarantee. Quotes may be delayed. All screens share the PC cache. The default interval is 30 minutes and accepts 5–1440 minutes. Failed refreshes keep the last values marked stale and retry after five minutes while visible. No quote requests are needed for decks without this widget.
+
 ## Custom icons
 
 In **Settings → Buttons**, select a tile and choose **Import image**. The browser decodes PNG, JPEG, WebP, BMP, GIF and supported AVIF files locally. The app saves only a compressed WebP copy with a maximum long edge of 384 pixels. The original stays on disk. A picture uses the first frame of an animated file.
 
 Drag the picture in the square or use **Horizontal** and **Vertical**. **Zoom** crops inside the frame. **Icon size** changes the size on the tile. Choose **Reset frame** to center the image again or remove it to return to a built-in symbol. Save when the preview looks right. If your local profile includes an `images` dictionary of named WebP data URLs, the editor also shows an app icon library.
 
-Choose **Shape → Fit to logo** to hide the label and tile and draw an edge along the transparent image outline. **Logo edge → Transparent** shows only the artwork. Use a PNG or WebP with a transparent background. An opaque screenshot will still look rectangular. **Copy AI prompt** copies a generic image preparation request to the clipboard. The app does not upload the image.
+Choose **Shape → Fit to logo** to hide the label and tile. New logos use a transparent edge by default. Choose **Logo edge → Theme** or **Custom color** to add an outline. Use a PNG or WebP with a transparent background. An opaque screenshot will still look rectangular. **Copy AI prompt** copies a generic image preparation request to the clipboard. The app does not upload the image.
 
 ## Home Assistant
 
@@ -68,7 +91,7 @@ Web addresses open through their Windows association. An executable starts direc
 
 For a text button, **switch to a different target window immediately after tapping**. Keep it focused and release Shift, Ctrl, Alt and both Windows keys. After a stable 300 ms interval the app sends one Unicode input batch. Tabs and line breaks send Tab and Enter. A secure desktop, missing foreground window or higher-integrity target can block input. Delivery can be partial. Avoid storing secrets in JSON. Do not retry a timed-out launch until you have checked whether it ran.
 
-Spotify metadata comes from Windows Global System Media Transport Controls. Open the desktop client and start a track so that Windows advertises a session. Previous, toggle and next target Spotify alone. No session leaves the buttons disabled. Dry run still displays real metadata when available.
+Spotify metadata and album artwork come from Windows Global System Media Transport Controls. Open the desktop client and start a track so that Windows advertises a session. If the session has no artwork, the widget displays the title and controls. **Appearance → Floating Spotify** removes the panel. Previous, toggle and next target Spotify alone. No session leaves the buttons disabled. Dry run still displays real metadata when available.
 
 ## Physical preview
 
@@ -93,7 +116,7 @@ Add an object to the `macros` array and put its ID in one slot. For example, thi
 - IDs start with a lowercase ASCII letter and contain up to 40 lowercase letters, digits or hyphens. Keep IDs stable when renaming labels. Labels and the profile name allow up to 24 characters. Short labels work best.
 - `website` accepts absolute HTTP or HTTPS addresses. `file` and `executable` accept absolute local drive paths. Direct executable targets must end in `.exe`. `text` uses the focus guard described above. Values are capped at 8,192 UTF-16 units.
 - Icons include `mail`, `file-text`, `sheet`, `presentation`, `graduation-cap`, `brain`, `code-xml`, `orbit`, `play`, `chess-knight`, `keyboard`, `chart`, `folder`, `globe`, `app` and `text`. Colors use six hexadecimal digits following `#`. To add an icon, extend the Go allowlist and named imports in `web/src/model.ts`, then rebuild.
-- `port` allows 1024 through 65535. Automatic fallback applies only to 8765. `workers` allows 1 through 8 concurrent actions. `timeoutMs` allows 100 through 30000 ms. Defaults are three actions and five seconds.
+- `port` allows 1024 through 65535. Automatic fallback applies only to 8768. `workers` allows 1 through 8 concurrent actions. `timeoutMs` allows 100 through 30000 ms. Defaults are three actions and five seconds.
 - Save UTF-8 JSON. Invalid startup settings stop the launch. The default profile also accepts the original format with no `home` or `display` fields. The editor adds those defaults on save. `home` actions use a shortcut such as `preset/1` or a device command such as `light.example/toggle`.
 
 ## KeyWeft import
@@ -121,7 +144,7 @@ The importer creates a new file in dry run and refuses to overwrite an existing 
 | `internal/media` | Manage a WinRT MTA thread, asynchronous COM delegates, Spotify matching and event subscriptions. |
 | `web/src` | Svelte 5, TypeScript, named Lucide icons, native CSS variables, viewport calibration and reconnect logic. |
 
-Only IPv4 loopback is bound. A per-process random bearer key reaches the frontend in the URL fragment. The tab removes the fragment and keeps the key in session storage. Authenticated fetch reads a one-line JSON SSE stream, allowing an Authorization header without cookies shared across local ports. The public HTML carries no action targets. Browser requests with a foreign host, origin or fetch site are rejected. There is no CORS grant. The editor requires a matching origin for mutations. API requests reject query strings. Only the settings, Home action and pairing routes accept bounded JSON bodies. The private settings response contains the local macro targets. Protect the session link like a password.
+The PC editor binds to IPv4 loopback. A per-process random bearer key reaches the frontend in the URL fragment. The tab removes the fragment and keeps the key in session storage. Authenticated fetch reads a one-line JSON SSE stream. The public HTML carries no action targets. Browser requests with a foreign host, origin or fetch site are rejected. There is no CORS grant. The editor requires a matching origin for mutations. API requests reject query strings. Only the settings, Home action and pairing routes accept bounded JSON bodies. The private settings response contains the local macro targets. Protect the session link like a password.
 
 | Request | Behavior |
 | --- | --- |
@@ -131,12 +154,14 @@ Only IPv4 loopback is bound. A per-process random bearer key reaches the fronten
 | `PUT /api/home/action` | Validate a command and route it through the same bounded execution engine. |
 | `PUT` and `DELETE /api/home/token` | Verify and protect an existing access token or remove the local credential. |
 | `GET /api/health` | Authenticated readiness check for tests. The UI never polls it. |
+| `GET`, `PUT` and `DELETE /api/remote` | PC only. Check status, enable access and issue a new code, or disable access and forget the display. |
+| `POST /api/login` and `POST /api/logout` | Display only. Exchange a one-use code for a persistent cookie or invalidate it. |
 | `POST /api/run/{id}` | 202 and a run number, 404 for an unknown ID or 429 when busy. Media IDs are `media:previous`, `media:toggle`, `media:next`. |
 | `DELETE /api/run/{id}/{run}` | Cancel a specific in-flight run. Returns 204 or 404. |
 
 There are at most 16 event subscriptions and 32 queued events per subscription. A stalled reader is dropped and reconnects with a fresh snapshot. The client also resynchronizes after a sequence gap. The engine retains the worker slot for an uninterruptible native call until it returns, even if its deadline has already been reported. Console logging uses Go's standard structured logger. The optional `-stdio` mode accepts only `stats` and `stop` on standard input for local measurements.
 
-This phase assumes a trusted Windows account, local configuration and browser. It provides no protection from other code already controlling that account. The dashboard accepts no inbound LAN connections. Home Assistant uses an outbound connection to the configured server. A future LAN listener needs separate device pairing, TLS, per-device permissions, revocation and rate controls. No firewall, startup, scheduled task, service or registry changes are made.
+The optional display listener binds one private IPv4 address and accepts peers on that subnet. It serves the dashboard, events, backgrounds, assigned buttons, media and Home actions. Settings, token management and pickers stay on loopback. Silk receives an HttpOnly, SameSite=Strict cookie scoped to `/api/`. Cookies can be shared across ports on the same host. The sidecar `<profile>.remote.local.json` holds the address, session digest and expiry. Pairing codes stay in memory. The app assumes a trusted Windows account, PC and network. The optional firewall helper runs separately. To exercise the display flow with a temporary dry-run profile, run `node tests/display.mjs <PC-IPv4>` on a trusted network.
 
 ## Build, test and measure
 

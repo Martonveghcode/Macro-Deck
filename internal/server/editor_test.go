@@ -20,7 +20,7 @@ func TestEditorSettings(t *testing.T) {
 	t.Setenv("MACRODECK_HA_TOKEN", "")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "check.local.json")
-	d := config.Deck{Port: 8765, Version: 1, Workers: 2, Profile: "Original", Slots: make([]string, 16), Timeout: 1000}
+	d := config.Deck{Port: config.DefaultPort, Version: 1, Workers: 2, Profile: "Original", Slots: make([]string, 16), Timeout: 1000}
 	d.Defaults()
 	d.Macros = []config.Macro{{Button: config.Button{ID: "first", Label: "First", Icon: "folder", Color: "#aaff00"}, Action: config.Action{Type: config.Website, Value: "https://example.com"}}}
 	d.Slots[0] = "first"

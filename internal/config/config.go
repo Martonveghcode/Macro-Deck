@@ -19,6 +19,8 @@ import (
 
 type Kind string
 
+const DefaultPort = 8768
+
 const (
 	Website    Kind = "website"
 	Executable Kind = "executable"
@@ -43,6 +45,8 @@ type Macro struct {
 	Action Action `json:"action"`
 }
 type Deck struct {
+	Tabs    []Tab             `json:"tabs,omitempty"`
+	Markets *MarketSettings   `json:"markets,omitempty"`
 	Images  map[string]string `json:"images,omitempty"`
 	Version int               `json:"version"`
 	Port    int               `json:"port"`
@@ -104,16 +108,7 @@ func (d Deck) Validate() error {
 		}
 		ids[m.ID] = true
 	}
-	for i, id := range d.Slots {
-		if id == "" {
-			continue
-		}
-		if !ids[id] {
-			return fmt.Errorf("unknown or repeated ID in slot %d", i+1)
-		}
-		delete(ids, id)
-	}
-	return nil
+	return d.validateTabs(ids)
 }
 func title(s string) bool {
 	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 24 && strings.IndexFunc(s, unicode.IsControl) < 0
@@ -146,13 +141,16 @@ func Parse(data []byte) (Deck, error) {
 
 // Layout is the public projection. Only the local settings endpoint needs action values.
 func (d Deck) Layout() []*Button {
-	index := map[string]*Button{}
+	return d.layout(d.Slots)
+}
+func (d Deck) layout(slots []string) []*Button {
+	index := map[string]*Button{StockSlot: {ID: StockSlot, Label: "Stocks", Icon: "chart", Color: "#81dac4"}}
 	for i := range d.Macros {
 		m := &d.Macros[i]
 		index[m.ID] = &m.Button
 	}
-	buttons := make([]*Button, len(d.Slots))
-	for i, id := range d.Slots {
+	buttons := make([]*Button, len(slots))
+	for i, id := range slots {
 		buttons[i] = index[id]
 	}
 	return buttons

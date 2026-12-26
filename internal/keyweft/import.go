@@ -36,7 +36,7 @@ func Import(data []byte, picks []Pick) (config.Deck, error) {
 		return d, errors.New("invalid KeyWeft version, profile or selection")
 	}
 	p := b.Profiles[*b.Active]
-	d = config.Deck{Version: 1, Port: 8765, Workers: 3, Timeout: 5000, Profile: p.Name, Slots: make([]string, 16)}
+	d = config.Deck{Version: 1, Port: config.DefaultPort, Workers: 3, Timeout: 5000, Profile: p.Name, Slots: make([]string, 16)}
 	seen := map[config.Action]bool{}
 	for i, x := range picks {
 		layer := p.Layer

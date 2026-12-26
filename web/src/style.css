@@ -37,43 +37,53 @@ button:disabled { cursor: default }
 button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px }
 svg { width: 1.2em; height: 1.2em; stroke-width: 1.85 }
 main {
-  padding: 0 1.5em 1.5em;
+  position:relative;
+  padding: 4.65em 1.5em 1.5em;
   background: var(--bg);
-  display: grid; grid-template-rows: 4.65em minmax(0,1fr);
+  display: grid; grid-template-rows: minmax(0,1fr);
   user-select: none;
 }
 main.preview { outline: 1px solid var(--control-line) }
-header,.tools,.source,.transport { display: flex; align-items: center }
-main > header {
-  margin: 0 -1.5em .9em;
-  padding: 0 1.5em;
-  border-bottom: 1px solid var(--line);
-  background: var(--inset);
+main.artwork { isolation:isolate }
+main.artwork .tile:not(.bare,.logo)>.pad:not(.feedback),
+main.artwork .house .device {
+  background-color:color-mix(in srgb,var(--tile-surface,var(--pad)) var(--tile-opacity),transparent);
+}
+main.artwork .tile:not(.bare)>.panel {
+  background-color:color-mix(in srgb,var(--tile-surface,var(--panel)) var(--tile-opacity),transparent);
+}
+header,.tools,.transport { display: flex; align-items: center }
+.floating-controls {
+  position:absolute; inset:.85em 1.5em auto;
+  display:flex; align-items:center; pointer-events:none; z-index:4
+}
+.floating-controls button {
+  pointer-events:auto; background:rgba(13,17,23,.78); color:var(--secondary);
+  border:1px solid #ffffff24; border-radius:.72em
 }
 .brand { color: var(--text); width: 1.45em; height: 1.45em; stroke-width: 2.2 }
 h1 { font-weight: 600; font-size: 1.16em; letter-spacing: -.025em; margin-left: .48em }
-.tabs { display: flex; align-self: stretch; gap: .28em }
+.tabs { display:flex; gap:.5em; overflow:auto; scrollbar-width:none; pointer-events:auto; min-width:0; margin-right:.6em }
+.tabs button{flex:none}
+.tabs .home-tab { width:2.9em; padding:0; display:grid;place-items:center }
+.tabs .home-tab svg {width:1.52em;height:1.52em}
 .tabs button {
-  position: relative; font-size: .86em; padding: 0 .84em; color: var(--secondary);
+  font-size: .86em; height:2.9em; padding: 0 1em;
   max-width: 11em; overflow: hidden; white-space: nowrap; display: block; text-overflow: ellipsis;
 }
-.tabs svg { vertical-align: -.2em; margin-right: .5em; color: var(--muted); width: 1.1em; height: 1.1em }
-.tabs button[aria-pressed=true] { color: var(--text); font-weight: 600 }
-.tabs button[aria-pressed=true]::after {
-  content: ""; position: absolute; inset: auto 0 0; height: max(2px,.13em);
-  background: #f78166; border-radius: 2px 2px 0 0;
-}
-.tabs button:hover, .tabs button:hover svg { color: var(--highlight) }
+.tabs button[aria-pressed=true] { color:var(--text); background:#262e39f2; border-color:#ffffff47; font-weight:600 }
+.tabs button[aria-pressed=true] svg { color:#ff967e }
+.tabs button:hover { color:var(--text); border-color:#ffffff65 }
 .tools { margin-left: auto; gap: .48em }
 .tools button {
-  width: 2.15em; height: 2.15em; border-radius: .3em; color: var(--secondary);
-  background: transparent; border: 1px solid var(--control-line);
+  width:2.5em; height:2.5em; border-radius:.62em;
 }
 .tools button svg { width: 1.02em; height: 1.02em }
 .board{position:relative;min-height:0;margin:-.35em}
 .editing .tile.selected{z-index:2}
-.board.free .tile:has(.clock){pointer-events:none}
-.board.free.editing .tile:has(.clock){pointer-events:auto}
+.tile.floating{z-index:1}
+.board:not(.editing) .tile.floating,.board.free:not(.editing) .tile:has(.clock){pointer-events:none}
+.tile.floating>.clock{border-radius:0;text-shadow:0 .04em .18em #000a}
 .tile{position:absolute;padding:var(--pad-gap);display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
 .tile>:is(.panel,.pad,.empty){width:100%;height:100%;font-size:calc(1em * var(--scale));overflow:hidden;border-radius:var(--curve);min-width:0;min-height:0}
 .tile.circular{container-type:size}
@@ -116,16 +126,13 @@ h1 { font-weight: 600; font-size: 1.16em; letter-spacing: -.025em; margin-left: 
 .pad.bad { background: #f8514926; border-color: var(--danger) }
 .pad.bad svg { color: var(--danger) }
 .panel { background: var(--tile-surface,var(--panel)); min-width: 0; display: flex; flex-direction: column }
-.clock { align-items: center; justify-content: center; gap: .35em }
-.dial { width: 10.1em; height: 10.1em; margin-bottom: .23em }
-time { font-size: 3.65em; font-weight: 600; letter-spacing: -.05em; font-variant-numeric: tabular-nums; line-height: 1.08 }
-.clock div { color: var(--muted); font-size: .96em; letter-spacing: -.01em }
-.media { padding: 1.35em 1.4em; justify-content: space-between }
-.source { gap: .45em; font-weight: 600; font-size: 1.03em; letter-spacing: -.025em }
-.source svg { width: 1.45em; height: 1.45em; color: var(--success); stroke-width: 2.4 }
-.song { display: grid; gap: .32em; text-align: center; justify-items: center; grid-template-columns: minmax(0,1fr) }
-.song strong { font-size: 1.14em; font-weight: 600; letter-spacing: -.02em }
-.song span { color: var(--muted); font-size: .87em }
+.media { padding:.64em .9em; justify-content:center; align-items:center; gap:.55em }
+.media .cover { display:block; height:10.3em; aspect-ratio:1; object-fit:cover; border-radius:.58em; max-width:100%; min-height:0 }
+.song { width:100%; display:grid; text-align:center; justify-items:center; grid-template-columns:minmax(0,1fr) }
+.song strong { font-size:1.18em; font-weight:700; letter-spacing:-.03em;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.38 }
+.bare .song { text-shadow:0 .06em .24em #000a }
+.media .transport button.primary:enabled { color:#090e13;background:#f8fafc }
+.media .transport {flex:none}
 .transport { justify-content: center; gap: 1.35em; padding-bottom: .2em }
 .transport button { width: 3em; height: 3em; border-radius: 50%; color: var(--text) }
 .transport svg { fill: currentColor; width: 1.38em; height: 1.38em }
@@ -136,6 +143,8 @@ time { font-size: 3.65em; font-weight: 600; letter-spacing: -.05em; font-variant
 .tile.logo>.pad { --button-icon:5.25em;--rim:var(--tile-surface,var(--pad)) }
 .tile.logo>.pad:not(.feedback)>:is(.photo,svg) {
   max-width:90%;max-height:90%;
+}
+.tile.logo:not(.bare)>.pad:not(.feedback)>:is(.photo,svg) {
   filter:drop-shadow(.15em 0 var(--rim)) drop-shadow(-.15em 0 var(--rim))
     drop-shadow(0 .15em var(--rim)) drop-shadow(0 -.15em var(--rim))
 }

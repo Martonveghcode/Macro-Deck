@@ -17,23 +17,29 @@ type Rect struct {
 	Surface string `json:"surface,omitempty"`
 }
 type Display struct {
-	Tiles      []Rect `json:"tiles"`
-	Columns    []int  `json:"columns"`
-	Rows       []int  `json:"rows"`
-	Free       bool   `json:"free"`
-	Accent     string `json:"accent"`
-	Surface    string `json:"surface"`
-	Background string `json:"background"`
-	Radius     int    `json:"radius"`
-	Gap        int    `json:"gap"`
-	IconSize   int    `json:"iconSize"`
-	FontSize   int    `json:"fontSize"`
-	HideLabels bool   `json:"hideLabels"`
-	HideEmpty  bool   `json:"hideEmpty"`
-	HideClock  bool   `json:"hideClock"`
-	HideMedia  bool   `json:"hideMedia"`
-	HideDial   bool   `json:"hideDial"`
-	TwelveHour bool   `json:"twelveHour"`
+	Tiles       []Rect     `json:"tiles"`
+	Columns     []int      `json:"columns"`
+	Rows        []int      `json:"rows"`
+	Free        bool       `json:"free"`
+	Accent      string     `json:"accent"`
+	Surface     string     `json:"surface"`
+	Background  string     `json:"background"`
+	Wallpaper   *Wallpaper `json:"wallpaper,omitempty"`
+	Radius      int        `json:"radius"`
+	Gap         int        `json:"gap"`
+	IconSize    int        `json:"iconSize"`
+	FontSize    int        `json:"fontSize"`
+	HideLabels  bool       `json:"hideLabels"`
+	HideEmpty   bool       `json:"hideEmpty"`
+	HideClock   bool       `json:"hideClock"`
+	HideMedia   bool       `json:"hideMedia"`
+	HideDial    bool       `json:"hideDial"`
+	TwelveHour  bool       `json:"twelveHour"`
+	HideDate    bool       `json:"hideDate,omitempty"`
+	ClockStyle  string     `json:"clockStyle,omitempty"`
+	ClockColor  string     `json:"clockColor,omitempty"`
+	ClockAccent string     `json:"clockAccent,omitempty"`
+	ClockSize   int        `json:"clockSize,omitempty"`
 }
 type Preset struct {
 	Original    string   `json:"original,omitempty"`
@@ -42,11 +48,13 @@ type Preset struct {
 	Steps       []string `json:"steps"`
 }
 type Home struct {
-	Enabled bool              `json:"enabled"`
-	Presets []Preset          `json:"presets"`
-	Hidden  []string          `json:"hidden"`
-	Order   []string          `json:"order"`
-	Names   map[string]string `json:"names,omitempty"`
+	HideScenes      bool              `json:"hideScenes,omitempty"`
+	HideUnavailable bool              `json:"hideUnavailable,omitempty"`
+	Enabled         bool              `json:"enabled"`
+	Presets         []Preset          `json:"presets"`
+	Hidden          []string          `json:"hidden"`
+	Order           []string          `json:"order"`
+	Names           map[string]string `json:"names,omitempty"`
 }
 
 func init() {
@@ -63,7 +71,7 @@ func DefaultDisplay() *Display {
 	for i := range 16 {
 		d.Tiles = append(d.Tiles, Rect{X: (i % 4) * 231, Y: (i / 4) * 173, Width: 231, Height: 173, Shape: "default"})
 	}
-	d.Tiles = append(d.Tiles, Rect{X: 924, Width: 370, Height: 392, Shape: "default"}, Rect{X: 924, Y: 392, Width: 370, Height: 300, Shape: "default"})
+	d.Tiles = append(d.Tiles, Rect{X: 924, Width: 370, Height: 317, Shape: "default"}, Rect{X: 924, Y: 317, Width: 370, Height: 375, Shape: "default"})
 	return d
 }
 func (d *Deck) Defaults() {
@@ -114,6 +122,19 @@ func (d Deck) validateOptions() error {
 		return errors.New("slot count does not match the grid")
 	}
 	if v := d.Display; v != nil {
+		if err := v.Wallpaper.validate(); err != nil {
+			return err
+		}
+		switch v.ClockStyle {
+		case "", "classic", "minimal", "duotone", "stacked":
+		default:
+			return errors.New("invalid clock style")
+		}
+		if (v.ClockColor != "" && !color.MatchString(v.ClockColor)) ||
+			(v.ClockAccent != "" && !color.MatchString(v.ClockAccent)) ||
+			(v.ClockSize != 0 && (v.ClockSize < 50 || v.ClockSize > 120)) {
+			return errors.New("invalid clock appearance")
+		}
 		if len(v.Tiles) != count+2 || !color.MatchString(v.Accent) || !color.MatchString(v.Surface) || !color.MatchString(v.Background) || v.Radius < 0 || v.Radius > 80 || v.Gap < 0 || v.Gap > 32 || v.IconSize < 22 || v.IconSize > 80 || v.FontSize < 12 || v.FontSize > 32 {
 			return errors.New("invalid display settings")
 		}
@@ -133,10 +154,15 @@ func (d Deck) validateOptions() error {
 			default:
 				return errors.New("unrecognized widget shape")
 			}
-			if v.Free {
+			// A transparent clock is a non-interactive overlay. Other tiles
+			// still obey grid constraints, including transparent app logos.
+			if v.Free || (i == count && t.Surface == "transparent") {
 				continue
 			}
-			for _, other := range v.Tiles[:i] {
+			for j, other := range v.Tiles[:i] {
+				if j == count && other.Surface == "transparent" {
+					continue
+				}
 				if t.X < other.X+other.Width && other.X < t.X+t.Width && t.Y < other.Y+other.Height && other.Y < t.Y+t.Height {
 					return errors.New("widgets overlap")
 				}

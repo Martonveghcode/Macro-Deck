@@ -1,21 +1,36 @@
 <script lang="ts">
   import {onMount} from 'svelte'
+  import {PanelsTopLeft,ChartNoAxesCombined} from '@lucide/svelte'
+  import Tabs from './Tabs.svelte'
+  import MarketSettings from './MarketSettings.svelte'
+  import {STOCKS,type Tab} from './model'
   import {LayoutGrid,SlidersHorizontal,Shapes,Palette,House,X,Check,Undo2,Redo2,RefreshCcw,Plus,
     AppWindow,Globe,Folder,Type,Trash2,ArrowRightLeft,Clock3,AudioLines,PencilRuler,
-    ChevronRight,MousePointer2,Save} from '@lucide/svelte'
+    ChevronRight,MousePointer2,Save,Image} from '@lucide/svelte'
   import {api,connect} from './api'
   import {clone,defaults,geometry,icons,project,type Display,type Deck,type Settings,type Macro,type Connection} from './model'
-  import {resizeGrid,setFree} from './grid'
+  import {dockClock,resizeGrid,setFree} from './grid'
+  import ClockSettings from './ClockSettings.svelte'
   import TileStyle from './TileStyle.svelte'
   import GridSettings from './GridSettings.svelte'
   import Calibration from './Calibration.svelte'
+  import BackgroundSettings from './backgrounds/BackgroundSettings.svelte'
+  import {heatNoiseDefaults,wallpaperDefaults,type PhotoSource} from './backgrounds/options'
   import HomeSettings from './HomeSettings.svelte'
+  import DisplayAccess from './DisplayAccess.svelte'
   import ActionPicker from './ActionPicker.svelte'
   import IconEditor from './IconEditor.svelte'
   import Photo from './Photo.svelte'
   import './studio.css'
 
   let info=$state<Settings>(),draft=$state<Deck>()
+  let tab=$state(0)
+  const current=$derived((draft?.tabs?.[tab-1]??draft) as Tab)
+  const tabNames=$derived(draft?[draft.profile,...(draft.tabs||[]).map(t=>t.profile)]:[])
+  function selectTab(i:number){
+    tab=i>=0&&i<tabNames.length?i:0
+    moving=false;selected=0;grid=false;error=''
+  }
   let connection=$state<Connection>({status:'connecting',devices:[]})
   let base=$state(''),page=$state('general'),selected=$state(0),saved=$state(''),error=$state('')
   let edit=$state(true),resize=$state(true),grid=$state(false),failure=$state(false)
@@ -25,19 +40,22 @@
   let discarded=false
   const menu=[
     {id:'general',name:'General',icon:SlidersHorizontal},
+    {id:'tabs',name:'Tabs',icon:PanelsTopLeft},
     {id:'buttons',name:'Buttons',icon:LayoutGrid},
     {id:'layout',name:'Layout',icon:PencilRuler},
     {id:'style',name:'Appearance',icon:Palette},
+    {id:'background',name:'Background',icon:Image},
     {id:'home',name:'Home Assistant',icon:House}
   ]
   const types=[{id:'website',name:'Website',icon:Globe,symbol:'globe'},{id:'executable',name:'Windows app (.exe)',icon:AppWindow,symbol:'app'},
     {id:'file',name:'File',icon:Folder,symbol:'folder'},{id:'text',name:'Text',icon:Type,symbol:'text'},{id:'home',name:'Home Assistant',icon:House,symbol:'home'}]
   const dirty=$derived(!!draft&&JSON.stringify(draft)!==base)
-  const macro=$derived(draft?.macros.find(m=>m.id===draft?.slots[selected]))
-  const tile=$derived(draft?.display.tiles[selected])
-  const buttons=$derived(draft?project(draft):[])
+  const macro=$derived(draft?.macros.find(m=>m.id===current?.slots[selected]))
+  const tile=$derived(current?.display.tiles[selected])
+  const buttons=$derived(draft?project(draft,current.slots):[])
+  const isStocks=$derived(current?.slots[selected]===STOCKS)
   const count=$derived(buttons.length)
-  const label=$derived(selected===count?'Clock':selected===count+1?'Spotify':macro?.label||'Slot '+(selected+1))
+  const label=$derived(selected===count?'Clock':selected===count+1?'Spotify':isStocks?'Stocks':macro?.label||'Slot '+(selected+1))
   const savedDeck=$derived(base?JSON.parse(base) as Deck:undefined)
   const pending=$derived(draft?.macros.filter(m=>{
     const old=savedDeck?.macros.find(prev=>prev.id===m.id)
@@ -55,14 +73,15 @@
   function receive(e:MessageEvent){
     if(e.origin!==location.origin||!e.source||e.source!==window.opener||!draft)return
     const m=e.data
-    if(m.type==='panel'){selected=m.selected;go(m.panel)}
+    if(m.type==='panel'){selectTab(m.tab??0);selected=m.selected;go(m.panel)}
+    if(m.type==='tab')selectTab(m.index)
     if(m.type==='select'){
       if(page==='buttons'&&m.index<count)choose(m.index)
       else{selected=m.index;if(page!=='layout')go('layout')}
     }
-    if(m.type==='tiles'&&m.tiles.length===count+2){selected=m.index;draft.display.tiles=m.tiles}
+    if(m.type==='tiles'&&m.tiles.length===count+2){selected=m.index;current.display.tiles=m.tiles}
     if(m.type==='tracks'&&grid&&m.tiles.length===count+2){
-      Object.assign(draft.display,{columns:m.columns,rows:m.rows,tiles:m.tiles})
+      Object.assign(current.display,{columns:m.columns,rows:m.rows,tiles:m.tiles})
     }
   }
   function track(snapshot:string){
@@ -82,20 +101,21 @@
   }
   $effect(()=>{
     if(!draft)return
+    if(tab>=tabNames.length)selectTab(0)
     if(selected>=count+(page==='buttons'?0:2))selected=0
-    if(draft.display.free)grid=false
+    if(current.display.free)grid=false
     track(JSON.stringify(draft))
-    post({type:'preview',value:{profile:draft.profile,display:draft.display,home:draft.home,slots:buttons,
+    post({type:'preview',value:{tab,tabNames,markets:draft.markets,profile:current.profile,display:{...current.display,wallpaper:draft.display.wallpaper},home:draft.home,slots:buttons,
       selected,pending,edit:page==='buttons'||(page==='layout'&&edit),resize,
-      grid:page==='layout'&&edit&&grid&&!draft.display.free,test:(page==='layout'&&!edit)||(!draft.live&&!!savedDeck?.live),
+      grid:page==='layout'&&edit&&grid&&!current.display.free,test:page==='background'||(page==='layout'&&!edit)||(!draft.live&&!!savedDeck?.live),
       failure,view:page==='home'?'home':'deck'}})
   })
   function choose(i:number){
     if(!draft)return
     if(moving&&selected<count&&i<count){
-      const ids=draft.slots
+      const ids=current.slots
       ;[ids[selected],ids[i]]=[ids[i],ids[selected]]
-      const a=draft.display.tiles[selected],b=draft.display.tiles[i]
+      const a=current.display.tiles[selected],b=current.display.tiles[i]
       ;[a.shape,b.shape]=[b.shape,a.shape]
       ;[a.surface,b.surface]=[b.surface,a.surface]
     }
@@ -105,13 +125,14 @@
     if(!draft||selected>=count)return
     const type=types.find(t=>t.id===kind)!
     const id='button-'+crypto.randomUUID().slice(0,12)
-    draft.macros.push({id,label:type.name,icon:type.symbol,color:draft.display.accent,action:{type:kind,value:kind==='home'?'preset/0':''}})
-    draft.slots[selected]=id
+    draft.macros.push({id,label:type.name,icon:type.symbol,color:current.display.accent,action:{type:kind,value:kind==='home'?'preset/0':''}})
+    current.slots[selected]=id
   }
   function remove(m:Macro){
-    if(!draft||!confirm('Remove “'+m.label+'” from this deck? You can undo before saving.'))return
+    if(!draft||!confirm('Remove “'+m.label+'” from this tab? You can undo before saving.'))return
     if(tile){tile.shape='default';delete tile.surface}
-    draft.slots[selected]='';draft.macros=draft.macros.filter(x=>x.id!==m.id)
+    current.slots[selected]=''
+    if(![draft,...(draft.tabs||[])].some(t=>t.slots.includes(m.id)))draft.macros=draft.macros.filter(x=>x.id!==m.id)
   }
   function changeType(m:Macro,id:string){
     m.action={type:id,value:id==='home'?'preset/0':''}
@@ -129,21 +150,33 @@
     }catch(e){error=(e as Error).message}
     finally{picking=false}
   }
+  async function pickPhoto(kind:'image'|'folder'){
+    picking=true;error=''
+    try{
+      const source=await api<PhotoSource|null>('pick/'+kind,'POST')
+      if(source&&draft?.display.wallpaper){
+        draft.display.wallpaper[kind]=source
+        draft.display.wallpaper.mode=kind
+      }
+    }catch(e){error=(e as Error).message}
+    finally{picking=false}
+  }
   function changeSize(axis:'width'|'height',value:number){
     if(!draft||!tile||!value)return
     const w=axis==='width', diff=value-tile[axis]
     const anchor=(w?tile.x+tile.width===1294:tile.y+tile.height===692)?'nw':'se'
     const delta=anchor==='nw'?-diff:diff
-    draft.display.tiles=geometry(draft.display.tiles,selected,anchor,w?delta:0,w?0:delta,!draft.display.free,1)
+    current.display.tiles=geometry(current.display.tiles,selected,anchor,w?delta:0,w?0:delta,!current.display.free,1)
   }
   function applyGrid(cols:number,rows:number,reset=false){
     if(!draft)return
-    const id=draft.slots[selected],widget=selected-count
-    if(!resizeGrid(draft,cols,rows,reset))return
-    selected=widget>=0?draft.slots.length+widget:id?draft.slots.indexOf(id):0
+    const id=current.slots[selected],widget=selected-count
+    if(!resizeGrid(current,cols,rows,reset))return
+    selected=widget>=0?current.slots.length+widget:id?current.slots.indexOf(id):0
   }
   function resetStyle(d:Display){
     const {tiles,columns,rows,free}=d
+    delete d.clockStyle;delete d.clockSize;delete d.clockColor;delete d.clockAccent;delete d.hideDate
     Object.assign(d,defaults(),{tiles,columns,rows,free})
   }
   async function save(){
@@ -183,6 +216,9 @@
     api<Settings>('settings').then(res=>{
       info=res
       res.deck.home.names??={}
+      const wallpaper=res.deck.display.wallpaper??=wallpaperDefaults()
+      wallpaper.heat.noise??=heatNoiseDefaults.noise
+      wallpaper.heat.echoNoise??=heatNoiseDefaults.echoNoise
       draft=clone(res.deck);base=JSON.stringify(draft);last=base
       post({type:'ready'})
     }).catch(e=>error=e.message)
@@ -208,21 +244,29 @@
     <div class="studio-content">
       {#if info&&draft}
         <h2>{menu.find(m=>m.id===page)?.name}</h2>
-        {#if page==='general'}
+        {#if tabNames.length>1&&page!=='tabs'&&page!=='home'}
+          <label>Editing tab<select value={tab} onchange={e=>selectTab(Number(e.currentTarget.value))}>
+            {#each tabNames as name,i}<option value={i}>{name}</option>{/each}
+          </select></label>
+        {/if}
+        {#if page==='tabs'}
+          <Tabs bind:deck={draft} {tab} select={selectTab} {go}/>
+        {:else if page==='general'}
           <section class="box">
-            <label>Deck name<input aria-label="Deck name" bind:value={draft.profile} maxlength="24"/></label>
+            <label>Deck name<input aria-label="Deck name" bind:value={current.profile} maxlength="24"/></label>
             <label class="switcher"><span>Enable live actions<small>Off simulates all actions.</small></span><input type="checkbox" disabled={info.dev} bind:checked={draft.live}/></label>
           </section>
           <h3>Integrations</h3>
           <section class="box">
             <button class="link-row" onclick={()=>go('home')}><House/>Home Assistant<span class={['status',{ok:connection.status==='connected'}]}>{connection.status}</span><ChevronRight/></button>
-            <label class="switcher"><span>Spotify controls</span><input type="checkbox" checked={!draft.display.hideMedia} onchange={e=>draft!.display.hideMedia=!e.currentTarget.checked}/></label>
-            {#if draft.slots.includes('')}
-              <button class="link-row" onclick={()=>{selected=draft!.slots.indexOf('');go('buttons')}}><LayoutGrid/>Add a button<ChevronRight/></button>
+            <label class="switcher"><span>Spotify controls</span><input type="checkbox" checked={!current.display.hideMedia} onchange={e=>current!.display.hideMedia=!e.currentTarget.checked}/></label>
+            {#if current.slots.includes('')}
+              <button class="link-row" onclick={()=>{selected=current!.slots.indexOf('');go('buttons')}}><LayoutGrid/>Add a button<ChevronRight/></button>
             {:else}
-              <button class="link-row" onclick={()=>{go('layout');grid=!draft!.display.free}}><LayoutGrid/>Grid full · Adjust layout<ChevronRight/></button>
+              <button class="link-row" onclick={()=>{go('layout');grid=!current!.display.free}}><LayoutGrid/>Grid full · Adjust layout<ChevronRight/></button>
             {/if}
           </section>
+          {#if !info.dev}<DisplayAccess/>{/if}
           <h3>Local server</h3>
           <section class="box">
             <div class="field-row">
@@ -235,6 +279,8 @@
           </section>
         {:else if page==='home'}
           <HomeSettings bind:home={draft.home} {connection} server={info.server}/>
+        {:else if page==='background'&&draft.display.wallpaper}
+          <BackgroundSettings bind:w={draft.display.wallpaper} bind:base={current.display.background} {picking} {pickPhoto}/>
         {:else if page==='layout'||page==='buttons'}
           {#if page==='layout'}
             <div class="layout-options">
@@ -245,20 +291,20 @@
               {#if edit}
                 <div class="options">
                   <label><input type="checkbox" bind:checked={resize} disabled={grid}/>Touch resize</label>
-                  <label><input type="checkbox" checked={!draft.display.free} onchange={e=>setFree(draft!.display,!e.currentTarget.checked)}/>Snap to grid</label>
-                  <button class="subtle" disabled={draft.display.free} aria-pressed={grid} onclick={()=>grid=!grid}><LayoutGrid/>{grid?'Done editing grid':'Edit grid'}</button>
+                  <label><input type="checkbox" checked={!current.display.free} onchange={e=>setFree(current!.display,!e.currentTarget.checked)}/>Snap to grid</label>
+                  <button class="subtle" disabled={current.display.free} aria-pressed={grid} onclick={()=>grid=!grid}><LayoutGrid/>{grid?'Done editing grid':'Edit grid'}</button>
                 </div>
               {:else}
                 <label class="switcher">Simulate a failed action<input type="checkbox" bind:checked={failure}/></label>
               {/if}
             </div>
             {#if grid}
-              {#key draft.display.columns.length+'x'+draft.display.rows.length}
-                <GridSettings display={draft.display} minimum={draft.slots.filter(Boolean).length} apply={applyGrid}/>
+              {#key current.display.columns.length+'x'+current.display.rows.length}
+                <GridSettings display={current.display} minimum={current.slots.filter(Boolean).length} apply={applyGrid}/>
               {/key}
             {/if}
           {/if}
-          <div class="mini" style:--cols={draft.display.columns.length} aria-label="Select a slot">
+          <div class="mini" style:--cols={current.display.columns.length} aria-label="Select a slot">
             {#each buttons as b,i}
               {const Icon=$derived(b?icons[b.icon]:Plus)}
               <button class={{chosen:i===selected,unused:!b}} aria-label={'Slot '+(i+1)} onclick={()=>choose(i)}>
@@ -272,9 +318,12 @@
           </div>
           {#if page==='buttons'}
             <div class="row"><h3>Slot {selected+1}</h3>
-              {#if macro}<button class="subtle" onclick={()=>moving=!moving}><ArrowRightLeft/>{moving?'Choose destination':'Move button'}</button>{/if}
+              {#if macro||isStocks}<button class="subtle" onclick={()=>moving=!moving}><ArrowRightLeft/>{moving?'Choose destination':'Move button'}</button>{/if}
             </div>
-            {#if macro}
+            {#if isStocks&&draft.markets}
+              <MarketSettings bind:settings={draft.markets}/>
+              <button class="plain danger" onclick={()=>current.slots[selected]=''}><Trash2/>Remove stocks</button>
+            {:else if macro}
               <section class="box button-editor">
                 <div class="field-row">
                   <label>Label<input aria-label="Button label" maxlength="24" bind:value={macro.label}/></label>
@@ -294,7 +343,7 @@
                   <small class="path">{macro.action.value||'No file selected'}</small>
                 {/if}
                 {#key macro.id}
-                  {#if tile}<TileStyle bind:tile={draft.display.tiles[selected]} theme={draft.display.surface} button compact/>{/if}
+                  {#if tile}<TileStyle bind:tile={current.display.tiles[selected]} theme={current.display.surface} button compact/>{/if}
                   <IconEditor {macro} images={draft.images||{}}/>
                 {/key}
                 <div class="row">
@@ -304,16 +353,23 @@
               </section>
             {:else}
               <section class="box add-options">
+                {#if !current.slots.includes(STOCKS)}
+                  <button class="link-row" onclick={()=>{
+                    draft!.markets??={symbols:['^GSPC','^DJI','^IXIC','BTC-USD'],minutes:30}
+                    current.slots[selected]=STOCKS
+                    if(tile)tile.shape='default'
+                  }}><ChartNoAxesCombined/>Stocks<Plus/></button>
+                {/if}
                 {#each types as type}<button class="link-row" onclick={()=>add(type.id)}><type.icon/>{type.name}<Plus/></button>{/each}
-                {#each draft.macros.filter(m=>!draft?.slots.includes(m.id)) as available}
-                  <button class="link-row" onclick={()=>draft!.slots[selected]=available.id}>{available.label}<Plus/></button>
+                {#each draft.macros.filter(m=>!current?.slots.includes(m.id)) as available}
+                  <button class="link-row" onclick={()=>current!.slots[selected]=available.id}>{available.label}<Plus/></button>
                 {/each}
               </section>
             {/if}
           {:else if tile}
             <section class="box">
               <div class="row"><h3>{label}</h3>
-                <button class="plain" onclick={()=>applyGrid(draft!.display.columns.length,draft!.display.rows.length,true)}><RefreshCcw/>Reset layout</button>
+                <button class="plain" onclick={()=>applyGrid(current!.display.columns.length,current!.display.rows.length,true)}><RefreshCcw/>Reset layout</button>
                 {#if selected<count}<button class="plain" onclick={()=>go('buttons')}>Edit button<ChevronRight/></button>{/if}
               </div>
               <div class="field-row">
@@ -321,32 +377,41 @@
                 <label>Height<input type="number" min="84" max="692" value={tile.height} onchange={e=>changeSize('height',e.currentTarget.valueAsNumber)}/></label>
               </div>
               {#key selected}
-                <TileStyle bind:tile={draft.display.tiles[selected]} button={selected<count} theme={selected<count?draft.display.surface:'#161b22'}/>
+                <TileStyle bind:tile={current.display.tiles[selected]} button={selected<count&&!isStocks} theme={selected<count?current.display.surface:'#161b22'}
+                  onSurface={selected===count?()=>dockClock(current!.display):undefined}/>
               {/key}
             </section>
+            {#if selected===count}
+              <ClockSettings bind:display={current.display}/>
+            {/if}
           {/if}
         {:else if page==='style'}
           <section class="box">
             <div class="field-row">
-              <label>Accent<input type="color" bind:value={draft.display.accent}/></label>
-              <label>Buttons<input type="color" bind:value={draft.display.surface}/></label>
-              <label>Background<input type="color" bind:value={draft.display.background}/></label>
+              <label>Accent<input type="color" bind:value={current.display.accent}/></label>
+              <label>Buttons<input type="color" bind:value={current.display.surface}/></label>
+              <label>Background<input type="color" bind:value={current.display.background}/></label>
             </div>
             {#each [['radius','Corners',0,80],['gap','Spacing',0,32],['iconSize','Icon size',22,80],['fontSize','Label size',12,32]] as control}
               {const key=$derived(control[0] as 'radius'|'gap'|'iconSize'|'fontSize')}
-              <label class="slider"><span>{control[1]}</span><input type="range" min={Number(control[2])} max={Number(control[3])} bind:value={draft.display[key]}/><output>{draft.display[key]}</output></label>
+              <label class="slider"><span>{control[1]}</span><input type="range" min={Number(control[2])} max={Number(control[3])} bind:value={current.display[key]}/><output>{current.display[key]}</output></label>
             {/each}
-            <label class="switcher">Show button labels<input type="checkbox" checked={!draft.display.hideLabels} onchange={e=>draft!.display.hideLabels=!e.currentTarget.checked}/></label>
-            <label class="switcher">Show empty slots<input type="checkbox" checked={!draft.display.hideEmpty} onchange={e=>draft!.display.hideEmpty=!e.currentTarget.checked}/></label>
+            <label class="switcher">Show button labels<input type="checkbox" checked={!current.display.hideLabels} onchange={e=>current!.display.hideLabels=!e.currentTarget.checked}/></label>
+            <label class="switcher">Show empty slots<input type="checkbox" checked={!current.display.hideEmpty} onchange={e=>current!.display.hideEmpty=!e.currentTarget.checked}/></label>
           </section>
-          <h3>Clock and sidebar</h3>
+          <div class="row"><h3>Clock</h3>
+            <button class="subtle" onclick={()=>{selected=count;go('layout');resize=true}}><PencilRuler/>Position clock</button>
+          </div>
+          <ClockSettings bind:display={current.display}/>
           <section class="box">
-            <label class="switcher">Show clock<input type="checkbox" checked={!draft.display.hideClock} onchange={e=>draft!.display.hideClock=!e.currentTarget.checked}/></label>
-            <label class="switcher">Analog dial<input type="checkbox" checked={!draft.display.hideDial} onchange={e=>draft!.display.hideDial=!e.currentTarget.checked}/></label>
-            <label class="switcher">12-hour time<input type="checkbox" bind:checked={draft.display.twelveHour}/></label>
-            <label class="switcher">Show Spotify<input type="checkbox" checked={!draft.display.hideMedia} onchange={e=>draft!.display.hideMedia=!e.currentTarget.checked}/></label>
+            <label class="switcher">Show Spotify<input type="checkbox" checked={!current.display.hideMedia} onchange={e=>current!.display.hideMedia=!e.currentTarget.checked}/></label>
+            <label class="switcher">Floating Spotify<input type="checkbox" checked={current.display.tiles[count+1].surface==='transparent'} onchange={e=>{
+              const t=current.display.tiles[count+1]
+              if(e.currentTarget.checked)t.surface='transparent'
+              else delete t.surface
+            }}/></label>
           </section>
-          <button class="subtle" onclick={()=>resetStyle(draft!.display)}><RefreshCcw/>Reset appearance</button>
+          <button class="subtle" onclick={()=>resetStyle(current!.display)}><RefreshCcw/>Reset appearance</button>
           <Calibration {post} {attached}/>
         {/if}
       {:else if !error}<p>Loading local settings…</p>{/if}

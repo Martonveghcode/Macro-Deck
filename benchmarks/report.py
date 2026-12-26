@@ -402,7 +402,7 @@ table(170,[127,CW-127],[
     ('Frontend','Svelte 5.63.0, TypeScript 5.9.3, Vite 8.4.6, Lucide 1.96.0'),
     ('Browser',f'Headless Chromium {env["chromium"]}, 1340 × 800'),
     ('Measurement',f'Python {env["python"]}, psutil {env["psutil"]}, Playwright 1.58.2'),
-    ('Loopback',f'127.0.0.1 on port {env["port"]}.' + (' The default port was in use.' if env['port']==8766 else ''))],step=21.5)
+    ('Loopback',f'127.0.0.1 on port {env["port"]}.')],step=21.5)
 heading(387,'Method and coverage')
 para(412,f'Idle counters were sampled every {env["sampling"]["interval"]} seconds. Activity samples were taken roughly once per second. CPU time is divided by elapsed time and {env["logical"]} logical processors. Browser totals include the isolated Chromium tree. Controller processes, existing applications and the Windows file cache are outside the process totals.')
 para(495,'Use the test script to verify the build independently. It covers API validation, cancellation, overload, stream recovery, restart behavior, Win32 dispatch and media controls. The optional backup and Home Assistant checks need local setup.')

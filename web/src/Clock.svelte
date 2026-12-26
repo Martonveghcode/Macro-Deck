@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import type {ClockOptions} from './model'
   const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', month: 'long', day: 'numeric' })
-  let {twelve=false,hideDial=false}=$props()
-  const time = $derived(new Intl.DateTimeFormat(twelve?'en-US':'en-GB', { hour: '2-digit', minute: '2-digit', hour12:twelve }))
+  let {options}:{options:ClockOptions}=$props()
   let now = $state(new Date())
+  const face=$derived(options.clockStyle||'classic')
+  const hours=$derived(options.twelveHour?(now.getHours()%12||12):now.getHours())
+  const digits=(n:number)=>String(n).padStart(2,'0')
+  const period=$derived(options.twelveHour?(now.getHours()>=12?'PM':'AM'):'')
+  const label=$derived(digits(hours)+':'+digits(now.getMinutes())+(period?' '+period:''))
   onMount(() => {
     let timer: ReturnType<typeof setTimeout>
     const update = () => {
@@ -17,20 +22,40 @@
   })
 </script>
 
-<section class="clock panel" aria-label="Local time">
-  {#if !hideDial}<svg class="dial" viewBox="0 0 200 200" aria-hidden="true">
-    {#each Array(60) as _, i}
+<section class={['clock','panel',face]} aria-label="Local time"
+  style:color={options.clockColor||undefined} style:--hand={options.clockAccent||'var(--highlight)'}>
+  {#if !options.hideDial}<svg class="dial" viewBox="0 0 200 200" aria-hidden="true">
+    {#each Array(face==='minimal'?12:60) as _, n}
+      {const i=$derived(face==='minimal'?n*5:n)}
       <line transform={'rotate(' + i * 6 + ' 100 100)'} x1="100" y1="6" x2="100"
-        y2={i%5 ? 10 : 17} stroke={i%5 ? '#59636e' : '#d1d7e0'}
+        y2={i%5 ? 10 : 17} stroke="currentColor" opacity={i%5 ? .44 : .95}
         stroke-width={i%5 ? 1.65 : 3.4} stroke-linecap="round" />
     {/each}
     <line transform={'rotate(' + (now.getHours()*30+now.getMinutes()/2) + ' 100 100)'}
-      x1="100" y1="100" x2="100" y2="49" stroke="var(--text)" stroke-width="8" stroke-linecap="round"/>
+      x1="100" y1="100" x2="100" y2="49" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
     <line transform={'rotate(' + now.getMinutes()*6 + ' 100 100)'} x1="100" y1="111"
-      x2="100" y2="29" stroke="var(--highlight)" stroke-width="5.5" stroke-linecap="round"/>
-    <circle cx="100" cy="100" r="7" fill="var(--highlight)"/>
+      x2="100" y2="29" stroke="var(--hand)" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="100" cy="100" r="7" fill="var(--hand)"/>
     <circle cx="100" cy="100" r="2.7" fill="var(--panel)"/>
   </svg>{/if}
-  <time style:font-size={twelve?'2.85em':undefined}>{time.format(now)}</time>
-  <div>{date.format(now)}</div>
+  <time aria-label={label} datetime={digits(now.getHours())+':'+digits(now.getMinutes())}>
+    <span>{digits(hours)}</span>{#if face!=='stacked'}<span class="colon">:</span>{/if}<span class="minutes">{digits(now.getMinutes())}</span>
+    {#if period}<small>{period}</small>{/if}
+  </time>
+  {#if !options.hideDate}<div class="date">{date.format(now)}</div>{/if}
 </section>
+
+<style>
+  .clock{align-items:center;justify-content:center;gap:.38em}
+  .dial{width:9.9em;height:9.9em;max-width:96%;min-height:0;margin-bottom:.2em}
+  time{display:flex;align-items:baseline;line-height:1.04;font-size:3.75em;font-weight:600;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+  .date{font-size:.94em;line-height:1.2;opacity:.82;white-space:nowrap;letter-spacing:-.01em}
+  small{font-size:.31em;letter-spacing:.02em;margin-left:.35em}
+  .minimal time{font-weight:300;letter-spacing:-.03em}
+  .minimal .date{font-size:.82em;letter-spacing:.04em}
+  .duotone time,.stacked time{font-weight:750}
+  .duotone .minutes,.stacked .minutes{color:var(--hand)}
+  .duotone .colon{font-weight:300;opacity:.7}
+  .stacked time{position:relative;flex-direction:column;align-items:center;line-height:.91}
+  .stacked small{position:absolute;left:100%;top:.18em;font-size:.23em}
+</style>

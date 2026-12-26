@@ -1,7 +1,7 @@
 <script lang="ts">
   import {Copy, Scan} from '@lucide/svelte'
   import type {Rect} from './model'
-  let {tile=$bindable(),button,theme,compact=false}:{tile:Rect,button:boolean,theme:string,compact?:boolean}=$props()
+  let {tile=$bindable(),button,theme,compact=false,onSurface}:{tile:Rect,button:boolean,theme:string,compact?:boolean,onSurface?:()=>void}=$props()
   const shapes=['default','square','round','pill','circle']
   const shapeName=(id:string)=>id==='logo'?'Fit to logo':id[0].toUpperCase()+id.slice(1)
   const choices=$derived(button?[...shapes,'logo']:shapes)
@@ -10,6 +10,11 @@
   function surface(value:string){
     if(value==='theme')delete tile.surface
     else tile.surface=value==='color'?theme:'transparent'
+    onSurface?.()
+  }
+  function choose(shape:string){
+    if(shape==='logo'&&tile.shape!=='logo'&&!tile.surface)tile.surface='transparent'
+    tile.shape=shape
   }
   async function copyPrompt(){
     try{
@@ -21,7 +26,7 @@
 {#if !compact}
   <div class="shape-row">
     {#each choices as shape}
-      <button aria-pressed={tile.shape===shape} onclick={()=>tile.shape=shape}>
+      <button aria-pressed={tile.shape===shape} onclick={()=>choose(shape)}>
         {#if shape==='logo'}<Scan/>{:else}<i class={shape}></i>{/if}{shapeName(shape)}
       </button>
     {/each}
@@ -29,7 +34,7 @@
 {/if}
 <div class="field-row">
   {#if compact}
-    <label>Shape<select bind:value={tile.shape}>{#each choices as shape}<option value={shape}>{shapeName(shape)}</option>{/each}</select></label>
+    <label>Shape<select value={tile.shape} onchange={e=>choose(e.currentTarget.value)}>{#each choices as shape}<option value={shape}>{shapeName(shape)}</option>{/each}</select></label>
   {/if}
   <label>{tile.shape==='logo'?'Logo edge':'Background'}
     <select value={mode} onchange={e=>surface(e.currentTarget.value)}>

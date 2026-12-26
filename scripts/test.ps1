@@ -25,6 +25,7 @@ try {
     }
     Invoke-DeckCommand $go ($options + './...')
     Invoke-DeckCommand 'node.exe' @('tests/layout.mjs')
+    Invoke-DeckCommand 'node.exe' @('tests/backgrounds.mjs')
 } finally {
     $env:KEYWEFT_BACKUP = $oldBackup
     $env:PATH = $oldPath

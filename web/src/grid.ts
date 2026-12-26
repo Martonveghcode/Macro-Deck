@@ -1,4 +1,4 @@
-import {at,clamp,defaults,GRID_W,H,overlap,type Deck,type Display,type Rect} from './model'
+import {at,clamp,defaults,floatingClock,GRID_W,H,overlap,type Tab,type Display,type Rect} from './model'
 
 export type Tracks = Pick<Display,'columns'|'rows'>
 
@@ -39,6 +39,10 @@ function readingOrder(tiles:Rect[],cols:number){
 
 function sidebar(tiles:Rect[],reset=false){
   const widgets=tiles.slice(-2)
+  if(!reset&&floatingClock(tiles)>=0){
+    const [clock,media]=widgets
+    return [clock,media.x>=GRID_W?media:at(media,defaults().tiles[17])]
+  }
   if(!reset&&widgets.every(t=>t.x>=GRID_W)&&!overlap(widgets[0],widgets[1]))return widgets
   return defaults().tiles.slice(-2).map((rect,i)=>at(widgets[i],rect))
 }
@@ -51,7 +55,7 @@ export function arrange(tiles:Rect[],tracks:Tracks){
   return [...result,...sidebar(tiles)]
 }
 
-export function resizeGrid(deck:Deck,cols:number,rows:number,reset=false){
+export function resizeGrid(deck:Tab,cols:number,rows:number,reset=false){
   const d=deck.display, count=cols*rows
   if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||cols>9||rows<1||rows>8||deck.slots.filter(Boolean).length>count)return false
   const tracks={
@@ -71,5 +75,17 @@ export function resizeGrid(deck:Deck,cols:number,rows:number,reset=false){
 
 export function setFree(d:Display,free:boolean){
   d.free=free
-  if(!free&&d.tiles.some((a,i)=>d.tiles.slice(0,i).some(b=>overlap(a,b))))d.tiles=arrange(d.tiles,d)
+  const fixed=d.tiles.filter((_,i)=>i!==floatingClock(d.tiles))
+  if(!free&&fixed.some((a,i)=>fixed.slice(0,i).some(b=>overlap(a,b))))d.tiles=arrange(d.tiles,d)
+}
+
+// Restore the clock to the sidebar only if its new background would cover a control.
+export function dockClock(d:Display){
+  const i=d.tiles.length-2, clock=d.tiles[i]
+  if(d.free||floatingClock(d.tiles)>=0||!d.tiles.some((t,j)=>i!==j&&overlap(clock,t)))return
+  const media=d.tiles[i+1]
+  const dock=defaults().tiles[16]
+  if(media.y>=84)dock.height=media.y
+  d.tiles[i]=at(clock,dock)
+  setFree(d,false)
 }

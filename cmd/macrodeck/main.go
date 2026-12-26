@@ -82,9 +82,9 @@ func run() error {
 	engine.UseHome(ha)
 	editor := server.NewEditor(d, *path, *dev, engine, store, ha)
 	srv, err := server.Listen(d.Port, web, store, engine, editor)
-	if d.Port == 8765 && errors.Is(err, windows.WSAEADDRINUSE) {
-		slog.Warn("port 8765 is busy, trying loopback port 8766")
-		srv, err = server.Listen(8766, web, store, engine, editor)
+	if d.Port == config.DefaultPort && errors.Is(err, windows.WSAEADDRINUSE) {
+		slog.Warn("port 8768 is busy, trying loopback port 8769")
+		srv, err = server.Listen(config.DefaultPort+1, web, store, engine, editor)
 	}
 	if err != nil {
 		return err

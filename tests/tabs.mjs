@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+
+export async function testTabs(ctx,link,path){
+  const before=JSON.parse(await readFile(path,'utf8'))
+  const page=await ctx.newPage()
+  const errors=[]
+  let requests=0
+  page.on('pageerror',e=>errors.push(e.message))
+  page.setDefaultTimeout(7500)
+  await page.route('**/api/markets',route=>{
+    requests++
+    return route.fulfill({json:{next:Date.now()+60000,quotes:[{symbol:'^GSPC',price:1234.56,change:1.04,at:1700000000}]}})
+  })
+  await page.goto(link,{waitUntil:'domcontentloaded'})
+  const button=(p,name)=>p.getByRole('button',{name,exact:true})
+  const popup=page.waitForEvent('popup')
+  await button(page,'Settings').click()
+  const studio=await popup
+  studio.setDefaultTimeout(7500)
+  studio.on('pageerror',e=>errors.push(e.message))
+  const click=name=>button(studio,name).click()
+  await click('Tabs')
+  await click('New stocks tab')
+  await studio.getByLabel('Refresh interval (minutes)').fill('45')
+  await page.getByText('1,234.56').waitFor()
+  await click('New tab')
+  await studio.getByLabel('Tab name').fill('Study')
+  await click('Edit shortcuts')
+  await click('Search')
+  await page.locator('.pad[aria-label="Search"]').waitFor()
+  await click('Layout')
+  await click('Edit grid')
+  await studio.getByLabel('Columns',{exact:true}).fill('2')
+  await studio.getByLabel('Rows',{exact:true}).fill('2')
+  await click('Apply grid')
+  await click('Appearance')
+  await studio.getByLabel('Show Spotify').uncheck()
+  await click('Home Assistant')
+  await studio.getByLabel('Show more scenes').uncheck()
+  await studio.getByLabel('Show unavailable devices').uncheck()
+  const save=studio.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='PUT')
+  await click('Save changes')
+  const response=await save
+  assert.equal(response.status(),200,await response.text())
+  await click('Done')
+  const saved=JSON.parse(await readFile(path,'utf8'))
+  assert.deepEqual(saved.slots,before.slots)
+  assert.deepEqual(saved.macros,before.macros)
+  assert.deepEqual(saved.tabs.map(t=>t.profile),['Markets','Study'])
+  assert.equal(saved.tabs[1].slots.length,4)
+  assert.equal(saved.tabs[1].display.hideMedia,true)
+  assert.equal(saved.markets.minutes,45)
+  assert(saved.home.hideScenes&&saved.home.hideUnavailable)
+  await page.reload({waitUntil:'domcontentloaded'})
+  await button(page,'Study').click()
+  await page.locator('.pad[aria-label="Search"]').waitFor()
+  assert.equal(await page.locator('.media').count(),0)
+  const inactive=requests
+  await page.waitForTimeout(100)
+  assert.equal(requests,inactive)
+  await button(page,'Markets').click()
+  await page.getByText('1,234.56').waitFor()
+  assert.equal(requests,inactive+1)
+  assert.deepEqual(errors,[])
+  await page.close()
+  console.log('Passed custom tabs, shared actions, widget visibility, quote scheduling and saved Home preferences')
+}

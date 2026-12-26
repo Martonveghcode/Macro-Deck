@@ -18,6 +18,7 @@ import (
 )
 
 type Editor struct {
+	markets    marketCache
 	mu         sync.Mutex
 	deck       config.Deck
 	rev        uint64
@@ -28,6 +29,7 @@ type Editor struct {
 	home       *home.Client
 	picker     sync.Mutex
 	selections map[config.Action]bool
+	photos     map[string]config.Action
 }
 
 func NewEditor(d config.Deck, path string, dev bool, engine *macros.Engine, s *state.Store, h *home.Client) *Editor {
@@ -35,8 +37,10 @@ func NewEditor(d config.Deck, path string, dev bool, engine *macros.Engine, s *s
 }
 func (e *Editor) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/settings", e.read)
+	m.HandleFunc("GET /api/markets", e.marketData)
 	m.HandleFunc("PUT /api/settings", e.write)
 	m.HandleFunc("POST /api/pick/{kind}", e.pick)
+	m.HandleFunc("GET /api/background/{id}/{index}", e.background)
 	m.HandleFunc("PUT /api/home/token", e.pair)
 	m.HandleFunc("DELETE /api/home/token", e.forget)
 	m.HandleFunc("PUT /api/home/action", e.command)
@@ -83,6 +87,10 @@ func (e *Editor) write(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Confirm live execution first", 403)
 		return
 	}
+	if !e.approvedPhotos(d.Display.Wallpaper) {
+		http.Error(w, "Choose pictures using the Windows picker", 403)
+		return
+	}
 	allowed := map[config.Action]bool{}
 	for _, m := range e.deck.Macros {
 		allowed[m.Action] = true
@@ -107,6 +115,7 @@ func (e *Editor) write(w http.ResponseWriter, r *http.Request) {
 		e.rev++
 		e.deck = d
 		clear(e.selections)
+		clear(e.photos)
 		e.state.Settings(d, e.rev)
 	})
 	if errors.Is(err, macros.ErrBusy) {
@@ -122,7 +131,8 @@ func (e *Editor) write(w http.ResponseWriter, r *http.Request) {
 }
 func (e *Editor) pick(w http.ResponseWriter, r *http.Request) {
 	kind := config.Kind(r.PathValue("kind"))
-	if kind != config.File && kind != config.Executable {
+	photo := kind == native.BackgroundImage || kind == native.BackgroundFolder
+	if !photo && kind != config.File && kind != config.Executable {
 		http.NotFound(w, r)
 		return
 	}
@@ -134,7 +144,11 @@ func (e *Editor) pick(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(10 * time.Minute))
 	path, err := native.Pick(kind)
 	if err != nil {
-		http.Error(w, "Select an existing, local Windows file", 400)
+		http.Error(w, "Select a local file or folder on this PC", 400)
+		return
+	}
+	if photo {
+		e.selectPhoto(w, kind, path)
 		return
 	}
 	if path != "" {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {onDestroy} from 'svelte'
   import {LampDesk,Sunset,Power,Lightbulb,Blinds,ArrowUp,ArrowDown,Square,Sparkles,CloudOff,Sun,Palette} from '@lucide/svelte'
   import {friendly,ordered,type HomeOptions,type Connection} from './model'
   import type {Result} from './api'
@@ -17,10 +18,33 @@
   const result=(id:string)=>feedback['home:'+id]
   function subtitle(id:string,fallback:string){
     const f=result(id)
-    return f?(f.message||({running:'Working…',failed:'Failed',simulated:'Dry run ✓',success:'Done',timeout:'Timed out'} as Record<string,string>)[f.status]||f.status):fallback
+    if(!f||f.status==='running'||f.status==='success')return fallback
+    return f.message||({failed:'Failed',simulated:'Dry run ✓',timeout:'Timed out'} as Record<string,string>)[f.status]||f.status
   }
   const act=(id:string,op:string)=>run('home:'+id,id+'/'+op)
   let adjustments=$state<Record<string,number>>({})
+  let pending=$state<Record<string,boolean>>({})
+  const timers=new Map<string,ReturnType<typeof setTimeout>>()
+  function clearPending(id:string){
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    delete pending[id]
+  }
+  function toggle(id:string,on:boolean){
+    clearPending(id)
+    pending[id]=!on
+    timers.set(id,setTimeout(()=>clearPending(id),4000))
+    act(id,'toggle')
+  }
+  $effect(()=>{
+    for(const light of lights){
+      const state=pending[light.id]
+      if(state===undefined)continue
+      const status=result(light.id)?.status
+      if((light.state==='on')===state||disabled||status==='failed'||status==='timeout'||status==='cancelled'||status==='simulated')clearPending(light.id)
+    }
+  })
+  onDestroy(()=>timers.forEach(t=>clearTimeout(t)))
 </script>
 <div class="house">
   <div class="section-title">
@@ -46,22 +70,23 @@
         {const name=$derived(friendly(d,options))}
         {const level=$derived(adjustments[d.id]??Math.round((d.brightness??0)*100/255))}
         <div class="device">
-          <button class={['power',{on:d.state==='on'}]} disabled={disabled} aria-label={'Toggle '+name} aria-pressed={d.state==='on'} onclick={()=>act(d.id,'toggle')}>
-            <Lightbulb/><strong>{name}</strong><span class="toggle"></span>
-          </button>
-          <div class="value"><small>{subtitle(d.id,d.state==='on'?'On':d.state==='off'?'Off':d.state)}</small>
-            {#if d.dimmable}<small>{level}%</small>{/if}
+          {const on=$derived(pending[d.id]??(d.state==='on'))}
+          <div class={['power',{on}]}>
+            <Lightbulb/><strong>{name}</strong>
+            <button class="light-power" disabled={disabled||result(d.id)?.status==='running'}
+              aria-label={'Toggle '+name} aria-pressed={on} onclick={()=>toggle(d.id,on)}>
+              <Power/>{on?'On':'Off'}
+            </button>
           </div>
           {#if d.dimmable}
+            <div class="value"><small>{subtitle(d.id,'Brightness')}</small><small>{level}%</small></div>
             <div class="range">
               <Sun/><input type="range" min="0" max="100" aria-label={name+' brightness'} value={level} disabled={disabled}
                 oninput={e=>adjustments[d.id]=+e.currentTarget.value} onchange={e=>{act(d.id,'brightness/'+e.currentTarget.value);delete adjustments[d.id]}}/>
               {#if d.color}<label class="picker" title="Choose light color"><Palette/><input type="color" aria-label={name+' color'} disabled={disabled} onchange={e=>act(d.id,'color/'+e.currentTarget.value.slice(1))}/></label>{/if}
             </div>
-          {:else}
-            <div class="actions">
-              <button disabled={disabled} onclick={()=>act(d.id,'on')}>On</button><button disabled={disabled} onclick={()=>act(d.id,'off')}>Off</button>
-            </div>
+          {:else if subtitle(d.id,'')}
+            <small>{subtitle(d.id,'')}</small>
           {/if}
         </div>
       {/each}
@@ -94,14 +119,14 @@
       {/each}
     </section>
   {/if}
-  {#if scenes.length}
+  {#if !options.hideScenes&&scenes.length}
     <details><summary>More scenes · {scenes.length}</summary>
       <section class="cards">
         {#each scenes as d}<button class="device preset" disabled={disabled||d.state==='unavailable'} onclick={()=>act(d.id,'activate')}><Sparkles/>{subtitle(d.id,friendly(d,options))}</button>{/each}
       </section>
     </details>
   {/if}
-  {#if missing.length}<details><summary>Unavailable · {missing.length}</summary>
+  {#if !options.hideUnavailable&&missing.length}<details><summary>Unavailable · {missing.length}</summary>
     {#each missing as d}<p>{friendly(d,options)}</p>{/each}
   </details>{/if}
 </div>
@@ -128,10 +153,13 @@
   strong{font-weight:600;letter-spacing:-.015em;font-size:1.02em}
   .power{width:100%;justify-content:flex-start;min-height:1.5em}
   .power :global(svg){color:var(--secondary);flex:none}.covers :global(svg),.on :global(svg){color:var(--highlight)}
-  .power small,.toggle{margin-left:auto}
-  .toggle{border-radius:1em;width:2.18em;height:1.25em;background:#59636e;flex:none;position:relative}
-  .toggle:after{content:'';position:absolute;top:.18em;left:.18em;width:.89em;height:.89em;border-radius:50%;background:white}
-  .on .toggle{background:var(--selected-line)}.on .toggle:after{left:1.11em}
+  .power small,.light-power{margin-left:auto}
+  .light-power{flex:none;gap:.4em;font-size:.88em;font-weight:600;width:4.7em;height:2.65em;border-radius:.5em;
+    background:var(--control);border:1px solid var(--control-line);color:var(--secondary)}
+  .power .light-power :global(svg){color:inherit;width:1.08em;height:1.08em}
+  .light-power:disabled{opacity:1}
+  .light-power[aria-pressed=true]{color:#aff6c5;border-color:#3e9c60;background:#165432}
+  .light-power:enabled:hover{border-color:currentColor}
   .value{justify-content:space-between;margin:.22em 0 .45em}
   input[type=range]{margin:0;min-width:0;flex:1;height:1.95em;font-size:inherit;cursor:pointer}
   .range :global(svg){color:var(--secondary)}
@@ -141,8 +169,8 @@
   .fallback{color:var(--warning)}
   .covers .actions{margin:.75em 0 .3em}.covers button{height:2.6em}
   .covers button :global(svg){width:1.05em;height:1.05em;color:inherit}
-  button:not(:disabled):hover{background-color:var(--hover)}
-  button:not(:disabled):active{transform:scale(.97)}
+  button:not(.light-power):enabled:hover{background-color:var(--hover)}
+  button:not(.light-power):enabled:active{transform:scale(.97)}
   details{margin-top:.85em;color:var(--muted);font-size:.9em}
   summary{cursor:pointer;padding:.5em 0}
 </style>

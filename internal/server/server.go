@@ -1,5 +1,4 @@
-// Package server exposes one authenticated loopback origin. The command
-// endpoint accepts registered IDs only. Editing uses dedicated routes.
+// Package server exposes a private loopback editor and an optional paired dashboard.
 package server
 
 import (
@@ -34,6 +33,7 @@ type Server struct {
 	host             string
 	rx, tx, requests atomic.Uint64
 	stop             context.CancelFunc
+	remote           *remoteDeck
 }
 
 func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*Editor) (*Server, error) {
@@ -47,14 +47,25 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 	mux := http.NewServeMux()
 	for _, ed := range editors {
 		ed.routes(mux)
+		if !ed.dev {
+			s.remote = newRemoteDeck(s, ed, web, ln.Addr().(*net.TCPAddr).Port)
+			mux.HandleFunc("GET /api/remote", s.remote.manage)
+			mux.HandleFunc("PUT /api/remote", s.remote.manage)
+			mux.HandleFunc("DELETE /api/remote", s.remote.manage)
+		}
 	}
 	mux.HandleFunc("GET /api/events", s.stream)
 	mux.HandleFunc("POST /api/run/{id}", s.start)
 	mux.HandleFunc("DELETE /api/run/{id}/{run}", s.cancel)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]bool{"ok": true}) })
+	mux.Handle("GET /", dashboard(web, true))
+	s.http = httpServer(ctx, s.guard(mux))
+	return s, nil
+}
+func dashboard(web fs.FS, editor bool) http.Handler {
 	static := http.FileServerFS(web)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/settings" {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if editor && r.URL.Path == "/settings" {
 			r.URL.Path = "/"
 		}
 		if strings.HasPrefix(r.URL.Path, "/assets/") && !strings.HasSuffix(r.URL.Path, "/") {
@@ -65,42 +76,55 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 		}
 		static.ServeHTTP(w, r)
 	})
-	s.http = &http.Server{Handler: s.guard(mux), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192, BaseContext: func(net.Listener) context.Context { return ctx }}
-	return s, nil
 }
-func (s *Server) URL() string                        { return "http://" + s.host + "/#" + s.key }
-func (s *Server) Serve() error                       { return s.http.Serve(s.listener) }
-func (s *Server) Shutdown(ctx context.Context) error { s.stop(); return s.http.Shutdown(ctx) }
-func (s *Server) Stats() (uint64, uint64, uint64)    { return s.rx.Load(), s.tx.Load(), s.requests.Load() }
+func httpServer(ctx context.Context, h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192, BaseContext: func(net.Listener) context.Context { return ctx }}
+}
+func (s *Server) URL() string  { return "http://" + s.host + "/#" + s.key }
+func (s *Server) Serve() error { return s.http.Serve(s.listener) }
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.stop()
+	err := s.http.Shutdown(ctx)
+	if s.remote != nil {
+		s.remote.close()
+	}
+	return err
+}
+func (s *Server) Stats() (uint64, uint64, uint64) { return s.rx.Load(), s.tx.Load(), s.requests.Load() }
 
-func (s *Server) guard(next http.Handler) http.Handler {
+func originGuard(host string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.requests.Add(1)
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
 		origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
-		if r.Host != s.host || (origin != "" && origin != "http://"+s.host) || (site != "" && site != "same-origin" && site != "none") {
+		if r.Host != host || (origin != "" && origin != "http://"+host) || (site != "" && site != "same-origin" && site != "none") {
 			http.Error(w, "forbidden", 403)
-			return
-		}
-		edit := r.Method == "PUT" && (r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action")
-		if !edit && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
-			http.Error(w, "no body allowed", 413)
 			return
 		}
 		if r.URL.RawQuery != "" || r.URL.RawPath != "" || r.URL.ForceQuery {
 			http.Error(w, "bad request", 400)
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+func (s *Server) guard(next http.Handler) http.Handler {
+	return originGuard(s.host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.requests.Add(1)
+		edit := r.Method == "PUT" && (r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action" || r.URL.Path == "/api/remote")
+		if !edit && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
+			http.Error(w, "no body allowed", 413)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.key)) != 1 {
 			http.Error(w, "authentication required", 401)
 			return
 		}
-		if edit || strings.HasPrefix(r.URL.Path, "/api/pick/") || (r.Method == "DELETE" && r.URL.Path == "/api/home/token") {
-			if origin != "http://"+s.host {
+		if edit || strings.HasPrefix(r.URL.Path, "/api/pick/") || (r.Method == "DELETE" && (r.URL.Path == "/api/home/token" || r.URL.Path == "/api/remote")) {
+			if r.Header.Get("Origin") != "http://"+s.host {
 				http.Error(w, "local editor only", 403)
 				return
 			}
@@ -110,7 +134,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			}
 		}
 		next.ServeHTTP(w, r)
-	})
+	}))
 }
 func reply(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")

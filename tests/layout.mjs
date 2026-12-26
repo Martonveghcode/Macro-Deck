@@ -1,4 +1,5 @@
 import { testGrid } from './grid.mjs'
+import { testTabs } from './tabs.mjs'
 import { testStudio } from './studio.mjs'
 import { chromium } from '../web/node_modules/playwright/index.mjs'
 import { spawn } from 'node:child_process'
@@ -41,8 +42,9 @@ try {
   await page.goto(link,{waitUntil:'domcontentloaded'})
   await page.waitForSelector('.pad')
   assert.equal(new URL(page.url()).hash,'')
-  assert.deepEqual(await page.locator('header button').evaluateAll(nodes=>nodes.map(b=>b.ariaLabel||b.textContent.trim())),['Main','Home','Settings'])
-  assert.equal(await page.locator('header :is(h1,.mode,.connection,.live-badge)').count(),0)
+  assert.deepEqual(await page.locator('.floating-controls button').evaluateAll(nodes=>nodes.map(b=>b.ariaLabel||b.textContent.trim())),['Main','Home','Settings'])
+  assert.equal(await page.locator('main > header').count(),0)
+  assert.equal(await page.locator('.floating-controls').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)')
   assert.equal(await page.locator('.pad').count(),12)
   assert.equal(await page.locator('.empty').count(),4)
   for(const [width,height] of [[1340,800],[960,573],[1024,520],[800,480],[1920,1080]]){
@@ -51,8 +53,8 @@ try {
     const layout=await page.evaluate(()=>{
       const main=document.querySelector('main').getBoundingClientRect()
       const buttons=[...document.querySelectorAll('.board .pad, .board .empty')].map(b=>b.getBoundingClientRect())
-      const clipped=[...document.querySelectorAll('main,.board,.clock,.media,.pad,.pad span,.song strong,.song span,header')]
-        .filter(el=>el.clientWidth+1<el.scrollWidth||el.clientHeight+1<el.scrollHeight).map(el=>el.className)
+      const clipped=[...document.querySelectorAll('main,.board,.clock,.media,.pad,.pad span,.song strong,.song span,.floating-controls')]
+        .filter(el=>el.clientWidth+1<el.scrollWidth||el.clientHeight+1<el.scrollHeight).map(el=>[el.tagName,el.className,el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight])
       const rows=new Set(buttons.map(b=>b.top)).size,cols=new Set(buttons.map(b=>b.left)).size
       return {aspect:main.width/main.height, padW:buttons[0].width,padH:buttons[0].height, rows,cols,clipped,
         fits:main.top>=-.5&&main.left>=-.5&&main.bottom<=innerHeight+.5&&main.right<=innerWidth+.5}
@@ -81,8 +83,25 @@ try {
   await page.locator('main.preview').waitFor()
   const box=await page.locator('main').boundingBox()
   assert(Math.abs(box.width-220*25.4*8.7/50*67/Math.hypot(67,40))<.1)
+  const preset=settings.getByRole('combobox',{name:'Display preset'})
+  await preset.selectOption({label:'Echo Show 11'})
+  await settings.getByText('Apply size').click()
+  await page.waitForFunction(()=>localStorage.getItem('deck.rulerDevice')==='echo11')
+  const echo=await page.locator('main').boundingBox()
+  assert(Math.abs(echo.width/echo.height-1.6)<.001)
+  assert(Math.abs(Math.hypot(echo.width,echo.height)*50/220-10.95*25.4)<.05)
+  await settings.getByRole('button',{name:'General',exact:true}).click()
+  await settings.getByRole('button',{name:'Appearance',exact:true}).click()
+  assert.equal(await preset.inputValue(),'echo11')
+  assert.equal(await settings.getByLabel('Ruler width').inputValue(),'220')
+  await page.setViewportSize({width:800,height:480})
+  await page.getByText(/Scaled to fit/).waitFor()
+  const scaled=await page.locator('main').boundingBox()
+  assert(Math.abs(scaled.width-768)<.1&&Math.abs(scaled.height-480)<.1)
   await settings.getByText('Fit window').click()
   await page.locator('main.preview').waitFor({state:'hidden'})
+  assert(Math.abs((await page.locator('main').boundingBox()).width-800)<.1)
+  await page.setViewportSize({width:1920,height:1080})
   await settings.getByRole('button',{name:'Done',exact:true}).click()
   const before=urls.filter(x=>x==='/api/events').length
   await page.route('**/api/events',route=>route.abort('connectionreset'),{times:1})
@@ -109,9 +128,15 @@ try {
       const body=new ReadableStream({
         start(controller){
           const send=(seq,kind,data)=>controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({seq,kind,data})+'\n\n'))
-          send(0,'snapshot',{profile:'Fixture',live:false,slots:Array(16).fill(null),results:{},media:{available:false}})
+          const devices=['Desk lamp','Desk lights','Closet lights'].map((name,i)=>({
+            id:'light.mock_'+i,name,state:i===1?'on':'off',brightness:i===1?150:0,dimmable:i!==2,color:!i
+          }))
+          send(0,'snapshot',{profile:'Fixture',live:false,slots:Array(16).fill(null),results:{},media:{available:false},
+            home:{enabled:true,hidden:[],order:[],presets:[]},connection:{status:'connected',devices}})
           let seq=0
-          window.emitPlayback=playback=>send(++seq,'media',{available:true,playback,title:'Test track',artist:'Test artist'})
+          const sample=document.createElement('canvas').toDataURL()
+          window.emitPlayback=playback=>send(++seq,'media',{available:true,playback,title:'Test track',artist:'Test artist',artwork:sample})
+          window.emitResult=(id,status)=>send(++seq,'result',{run:1,id,status})
         }
       })
       return new Response(body,{headers:{'Content-Type':'text/event-stream'}})
@@ -126,7 +151,8 @@ try {
   await media.getByText('No active session').waitFor()
   await media.evaluate(()=>window.emitPlayback('playing'))
   await media.getByText('Test track').waitFor()
-  await media.getByText('Test artist').waitFor()
+  await media.locator('.media img').evaluate(img=>img.decode())
+  assert.equal(await media.locator('.media .source,.media .song span').count(),0)
   for(const name of ['Previous track','Pause','Next track']){
     const completed=media.waitForResponse(r=>r.status()===202)
     await media.getByRole('button',{name,exact:true}).tap()
@@ -135,10 +161,43 @@ try {
   await media.evaluate(()=>window.emitPlayback('paused'))
   await media.getByRole('button',{name:'Play',exact:true}).waitFor()
   assert.deepEqual(controls,['/api/run/media:previous','/api/run/media:toggle','/api/run/media:next'])
+  const lights=[]
+  await media.route('**/api/home/action',route=>{
+    lights.push(route.request().postDataJSON().command)
+    return route.fulfill({status:202,json:{run:1}})
+  })
+  await media.getByRole('button',{name:'Home',exact:true}).tap()
+  await media.locator('.light-power').first().waitFor()
+  assert.equal(await media.locator('button.power,.toggle').count(),0)
+  assert.equal(await media.locator('.light-power').count(),3)
+  assert.equal(await media.locator('.range input[type=range]').count(),2)
+  await media.screenshot({path:'work/light-controls.png'})
+  for(const [i,name] of ['Desk lamp','Desk lights','Closet lights'].entries()){
+    const power=media.getByRole('button',{name:'Toggle '+name,exact:true})
+    assert.equal((await power.textContent()).trim(),i===1?'On':'Off')
+    const row=power.locator('..')
+    await row.locator('strong').tap()
+    assert.equal(lights.length,i)
+    await power.hover()
+    assert.equal(await row.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)')
+    const response=media.waitForResponse(r=>r.url().endsWith('/api/home/action'))
+    await power.tap()
+    assert.equal(await power.getAttribute('aria-pressed'),String(i!==1))
+    await response
+    assert.equal(lights[i],'light.mock_'+i+'/toggle')
+    for(const state of ['running','success']){
+      await media.evaluate(([i,state])=>window.emitResult('home:light.mock_'+i,state),[i,state])
+      assert.equal(await media.getByText(/Working|Done/).count(),0)
+    }
+    await media.evaluate(i=>window.emitResult('home:light.mock_'+i,'failed'),i)
+    await row.locator('..').getByText('Failed').waitFor()
+    assert.equal(await power.getAttribute('aria-pressed'),String(i===1))
+  }
   await media.close()
-  console.log('Passed isolated media metadata, state and control fixture')
+  console.log('Passed isolated media controls and individual light buttons')
   await testStudio(ctx,link,path)
   await testGrid(ctx,link,path)
+  await testTabs(ctx,link,path)
   await writeFile('reports/viewports-v2.csv','width,height,pad_width,pad_height,ratio,rows,columns,clipped\n'+rows.map(a=>a.join(',')).join('\n')+'\n')
   console.log('Passed touch success and failure, SSE reset and reconnect, calibration, layout and idle stream checks in Chromium',browser.version())
 } finally {

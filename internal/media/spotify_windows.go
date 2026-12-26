@@ -78,12 +78,15 @@ func (p *Player) Run(ctx context.Context, publish func(state.Media)) error {
 		current = nil
 	}
 	defer clear()
+	var previous state.Media
 	refresh := func() {
 		if current == nil {
+			previous = state.Media{}
 			publish(state.Media{})
 			return
 		}
-		m := read(ctx, current)
+		m := read(ctx, current, previous)
+		previous = m
 		publish(m)
 	}
 	update := func() {
@@ -153,7 +156,7 @@ func listen(s *object, ch chan struct{}) (func(), error) {
 	}
 	return func() { metadata(); playback() }, nil
 }
-func read(parent context.Context, s *object) state.Media {
+func read(parent context.Context, s *object, previous state.Media) state.Media {
 	m := state.Media{Available: true, Playback: "unknown"}
 	if info, err := s.get(9); err == nil {
 		var status uint32
@@ -168,6 +171,11 @@ func read(parent context.Context, s *object) state.Media {
 	if err == nil && props != nil {
 		m.Title = props.str(6)
 		m.Artist = props.str(9)
+		if previous.Title == m.Title && previous.Artist == m.Artist && previous.Artwork != "" {
+			m.Artwork = previous.Artwork
+		} else {
+			m.Artwork = artwork(ctx, props)
+		}
 		props.release()
 	}
 	return m

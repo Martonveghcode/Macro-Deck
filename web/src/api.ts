@@ -1,9 +1,9 @@
 export type Picture = {data:string,zoom:number,x:number,y:number,size:number}
 export type Button = { id: string, label: string, icon: string, color: string, picture?:Picture }
-export type Media = { available: boolean, title: string, artist: string, playback: string }
+export type Media = { artwork?:string, available: boolean, title: string, artist: string, playback: string }
 export type Result = { id: string, run: number, status: string, message?: string }
-import type { Display, HomeOptions, Connection } from './model'
-export type Snapshot = { profile: string, live: boolean, slots: (Button | null)[], media: Media, results: Record<string, Result>, display:Display, home:HomeOptions, connection:Connection, revision:number }
+import type { Markets, Display, HomeOptions, Connection } from './model'
+export type Snapshot = { tabs?:{profile:string,slots:(Button|null)[],display:Display}[],markets?:Markets,profile: string, live: boolean, slots: (Button | null)[], media: Media, results: Record<string, Result>, display:Display, home:HomeOptions, connection:Connection, revision:number }
 type Update = { seq: number } & (
   { kind: 'snapshot', data: Snapshot } |
   { kind: 'media', data: Media } |
@@ -12,13 +12,20 @@ type Update = { seq: number } & (
 )
 
 // A fragment stays out of HTTP requests. Store only for this tab, clear the URL.
-const fragment = location.hash.slice(1)
+export const remote = location.hostname !== '127.0.0.1'
+const fragment = remote ? '' : location.hash.slice(1)
 if (fragment) {
   history.replaceState(null, '', location.pathname)
   sessionStorage.setItem('deck.key', fragment)
 }
-const key = sessionStorage.getItem('deck.key')
-const headers = { Authorization: 'Bearer ' + key }
+const key = remote ? null : sessionStorage.getItem('deck.key')
+const headers:Record<string,string> = key ? { Authorization: 'Bearer ' + key } : {}
+
+export async function backgroundImage(id:string,index:number,signal:AbortSignal){
+  const res=await fetch('/api/background/'+encodeURIComponent(id)+'/'+index,{headers,signal})
+  const count=Number(res.headers.get('X-Image-Count'))||0
+  return {count,blob:res.ok?await res.blob():null}
+}
 
 export function openEditor() {
   return window.open('/settings#'+key, 'macrodeck-settings', 'popup=yes,width=870,height=850,resizable=yes,scrollbars=yes')
@@ -46,7 +53,7 @@ export function connect(receive: (event: Update) => void, offline: (locked: bool
   let retry: ReturnType<typeof setTimeout>
   let delay = 500
   async function listen() {
-    if (!key) return offline(true)
+    if (!remote && !key) return offline(true)
     try {
       const res = await fetch('/api/events', { headers, signal: controller.signal })
       if (res.status === 401) return offline(true)

@@ -19,6 +19,8 @@
 </script>
 <section class="box">
   <label class="switcher">Enable Home<input type="checkbox" bind:checked={home.enabled}/></label>
+  <label class="switcher">Show more scenes<input type="checkbox" checked={!home.hideScenes} onchange={e=>home.hideScenes=!e.currentTarget.checked}/></label>
+  <label class="switcher">Show unavailable devices<input type="checkbox" checked={!home.hideUnavailable} onchange={e=>home.hideUnavailable=!e.currentTarget.checked}/></label>
   <div class="row">
     <button class="subtle" onclick={()=>pair=!pair}><Link2/>{status==='unpaired'?'Connect with token':'Replace token'}</button>
     {#if status!=='unpaired'}<button disabled={busy} class="plain" onclick={()=>connect(true)}><Unlink/>Forget on PC</button>{/if}
