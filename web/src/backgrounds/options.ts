@@ -2,7 +2,9 @@ export type Mode='solid'|'image'|'folder'|'rain'|'rings'|'embers'|'stars'|'ascii
 export type PhotoSource={id:string,path?:string}
 export type Pattern={colors:string[],speed:number,count:number,angle:number,original?:boolean}
 export const heatNoiseDefaults={noise:25,echoNoise:8}
+export type Scene={name:string,at:string,color:string,options:Wallpaper}
 export type Wallpaper={
+  scenes?:Scene[],rotation?:'manual'|'interval'|'daily',every?:number,fade?:number,zoom?:number,zoomSeconds?:number,
   mode:Mode,dim:number,tileOpacity:number,
   image?:PhotoSource,folder?:PhotoSource,fit:'cover'|'contain'|'fill',interval:number,shuffle:boolean,
   rain:Pattern,embers:Pattern,stars:Pattern,

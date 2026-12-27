@@ -27,20 +27,20 @@ type MarketSettings struct {
 	Minutes int      `json:"minutes"`
 }
 
-var ticker = regexp.MustCompile(`^\^?[A-Z0-9][A-Z0-9.=-]{0,15}$`)
+var ticker = regexp.MustCompile(`^\^?[A-Z0-9][A-Z0-9.&=+-]{0,30}$`)
+
+func ValidTicker(s string) bool { return ticker.MatchString(s) }
 
 func (d Deck) validateTabs(ids map[string]bool) error {
 	if len(d.Tabs) > 11 {
 		return errors.New("use up to 12 dashboard tabs")
 	}
 	if m := d.Markets; m != nil {
-		if m.Minutes < 5 || m.Minutes > 1440 || len(m.Symbols) < 1 || len(m.Symbols) > 12 {
-			return errors.New("use 1–12 symbols and an interval of 5–1440 minutes")
+		if m.Minutes < 5 || m.Minutes > 1440 {
+			return errors.New("use an interval of 5–1440 minutes")
 		}
-		for i, s := range m.Symbols {
-			if !ticker.MatchString(s) || slices.Contains(m.Symbols[:i], s) {
-				return errors.New("use distinct ticker symbols, such as ^GSPC and BTC-USD")
-			}
+		if len(m.Symbols) > 0 && !validSymbols(m.Symbols) {
+			return errors.New("use distinct ticker symbols, such as ^GSPC and BTC-USD")
 		}
 	}
 	check := func(slots []string) error {
@@ -51,7 +51,7 @@ func (d Deck) validateTabs(ids map[string]bool) error {
 			if (!ids[id] && id != StockSlot) || slices.Contains(slots[:i], id) {
 				return fmt.Errorf("unknown or repeated ID in slot %d", i+1)
 			}
-			if id == StockSlot && d.Markets == nil {
+			if id == StockSlot && (d.Markets == nil || len(d.Markets.Symbols) == 0) {
 				return errors.New("configure the stocks widget first")
 			}
 		}

@@ -1,8 +1,8 @@
 <script lang="ts">
   import type {Picture} from './api'
-  let {picture,full=false}:{picture:Picture,full?:boolean}=$props()
+  let {picture,full=false,style}:{style?:string,picture:Picture,full?:boolean}=$props()
 </script>
-<div class={['photo',{full}]} style:--factor={picture.size/100}>
+<div {style} class={['photo',{full}]} style:--factor={picture.size/100}>
   <img alt="" draggable="false" src={picture.data} style:transform={'translate('+picture.x+'%,'+picture.y+'%) scale('+picture.zoom/100+')'}/>
 </div>
 <style>

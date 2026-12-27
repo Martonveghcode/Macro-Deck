@@ -9,6 +9,7 @@ import (
 )
 
 type Rect struct {
+	PanelStyle
 	X       int    `json:"x"`
 	Y       int    `json:"y"`
 	Width   int    `json:"width"`
@@ -17,29 +18,35 @@ type Rect struct {
 	Surface string `json:"surface,omitempty"`
 }
 type Display struct {
-	Tiles       []Rect     `json:"tiles"`
-	Columns     []int      `json:"columns"`
-	Rows        []int      `json:"rows"`
-	Free        bool       `json:"free"`
-	Accent      string     `json:"accent"`
-	Surface     string     `json:"surface"`
-	Background  string     `json:"background"`
-	Wallpaper   *Wallpaper `json:"wallpaper,omitempty"`
-	Radius      int        `json:"radius"`
-	Gap         int        `json:"gap"`
-	IconSize    int        `json:"iconSize"`
-	FontSize    int        `json:"fontSize"`
-	HideLabels  bool       `json:"hideLabels"`
-	HideEmpty   bool       `json:"hideEmpty"`
-	HideClock   bool       `json:"hideClock"`
-	HideMedia   bool       `json:"hideMedia"`
-	HideDial    bool       `json:"hideDial"`
-	TwelveHour  bool       `json:"twelveHour"`
-	HideDate    bool       `json:"hideDate,omitempty"`
-	ClockStyle  string     `json:"clockStyle,omitempty"`
-	ClockColor  string     `json:"clockColor,omitempty"`
-	ClockAccent string     `json:"clockAccent,omitempty"`
-	ClockSize   int        `json:"clockSize,omitempty"`
+	SwitchAt      []string     `json:"switchAt,omitempty"`
+	HideTime      bool         `json:"hideTime,omitempty"`
+	Chrome        PanelStyle   `json:"chrome,omitempty"`
+	MediaFallback string       `json:"mediaFallback,omitempty"`
+	Widgets       []Widget     `json:"widgets,omitempty"`
+	MediaColors   *MediaColors `json:"mediaColors,omitempty"`
+	Tiles         []Rect       `json:"tiles"`
+	Columns       []int        `json:"columns"`
+	Rows          []int        `json:"rows"`
+	Free          bool         `json:"free"`
+	Accent        string       `json:"accent"`
+	Surface       string       `json:"surface"`
+	Background    string       `json:"background"`
+	Wallpaper     *Wallpaper   `json:"wallpaper,omitempty"`
+	Radius        int          `json:"radius"`
+	Gap           int          `json:"gap"`
+	IconSize      int          `json:"iconSize"`
+	FontSize      int          `json:"fontSize"`
+	HideLabels    bool         `json:"hideLabels"`
+	HideEmpty     bool         `json:"hideEmpty"`
+	HideClock     bool         `json:"hideClock"`
+	HideMedia     bool         `json:"hideMedia"`
+	HideDial      bool         `json:"hideDial"`
+	TwelveHour    bool         `json:"twelveHour"`
+	HideDate      bool         `json:"hideDate,omitempty"`
+	ClockStyle    string       `json:"clockStyle,omitempty"`
+	ClockColor    string       `json:"clockColor,omitempty"`
+	ClockAccent   string       `json:"clockAccent,omitempty"`
+	ClockSize     int          `json:"clockSize,omitempty"`
 }
 type Preset struct {
 	Original    string   `json:"original,omitempty"`
@@ -122,6 +129,12 @@ func (d Deck) validateOptions() error {
 		return errors.New("slot count does not match the grid")
 	}
 	if v := d.Display; v != nil {
+		if !v.Chrome.valid() {
+			return errors.New("invalid dashboard appearance")
+		}
+		if err := v.validateWidgets(); err != nil {
+			return err
+		}
 		if err := v.Wallpaper.validate(); err != nil {
 			return err
 		}
@@ -139,7 +152,11 @@ func (d Deck) validateOptions() error {
 			return errors.New("invalid display settings")
 		}
 		for i, t := range v.Tiles {
-			if t.X < 0 || t.Y < 0 || t.Width < 100 || t.Height < 84 || t.Width > 1294 || t.Height > 692 || t.X > 1294-t.Width || t.Y > 692-t.Height {
+			minHeight := 84
+			if i >= count {
+				minHeight = 40
+			}
+			if !t.PanelStyle.valid() || t.X < 0 || t.Y < 0 || t.Width < 100 || t.Height < minHeight || t.Width > 1294 || t.Height > 692 || t.X > 1294-t.Width || t.Y > 692-t.Height {
 				return fmt.Errorf("widget %d is outside the dashboard", i+1)
 			}
 			if t.Surface != "" && t.Surface != "transparent" && !color.MatchString(t.Surface) {
@@ -154,15 +171,12 @@ func (d Deck) validateOptions() error {
 			default:
 				return errors.New("unrecognized widget shape")
 			}
-			// A transparent clock is a non-interactive overlay. Other tiles
-			// still obey grid constraints, including transparent app logos.
-			if v.Free || (i == count && t.Surface == "transparent") {
+			// Only shortcuts participate in grid collisions. The final two
+			// rectangles are the clock and Spotify's independent widget frames.
+			if v.Free || i >= count {
 				continue
 			}
-			for j, other := range v.Tiles[:i] {
-				if j == count && other.Surface == "transparent" {
-					continue
-				}
+			for _, other := range v.Tiles[:i] {
 				if t.X < other.X+other.Width && other.X < t.X+t.Width && t.Y < other.Y+other.Height && other.Y < t.Y+t.Height {
 					return errors.New("widgets overlap")
 				}

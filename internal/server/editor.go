@@ -18,7 +18,10 @@ import (
 )
 
 type Editor struct {
+	devices    devices
+	calendar   calendarFeed
 	markets    marketCache
+	news       newsService
 	mu         sync.Mutex
 	deck       config.Deck
 	rev        uint64
@@ -33,11 +36,18 @@ type Editor struct {
 }
 
 func NewEditor(d config.Deck, path string, dev bool, engine *macros.Engine, s *state.Store, h *home.Client) *Editor {
-	return &Editor{deck: d, path: path, dev: dev, engine: engine, state: s, home: h, rev: 1, selections: map[config.Action]bool{}}
+	return &Editor{calendar: calendarFeed{file: path + ".calendar.dpapi"}, deck: d, path: path, dev: dev, engine: engine, state: s, home: h, rev: 1, selections: map[config.Action]bool{}}
 }
 func (e *Editor) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/settings", e.read)
+	e.deviceRoutes(m, false)
+	m.HandleFunc("GET /api/icons", iconPack)
+	m.HandleFunc("PUT /api/calendar", e.calendar.configure)
+	m.HandleFunc("GET /api/calendar", e.calendar.status)
+	m.HandleFunc("POST /api/news/{tab}/{id}", e.brief)
 	m.HandleFunc("GET /api/markets", e.marketData)
+	m.HandleFunc("POST /api/markets", e.marketData)
+	m.HandleFunc("POST /api/markets/search", e.searchMarkets)
 	m.HandleFunc("PUT /api/settings", e.write)
 	m.HandleFunc("POST /api/pick/{kind}", e.pick)
 	m.HandleFunc("GET /api/background/{id}/{index}", e.background)

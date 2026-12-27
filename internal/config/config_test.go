@@ -90,8 +90,8 @@ func TestFloatingClock(t *testing.T) {
 		t.Fatal("transparent clock should overlap both buttons and player", err)
 	}
 	clock.Surface = ""
-	if d.Validate() == nil {
-		t.Fatal("opaque clock overlapped controls")
+	if err := d.Validate(); err != nil {
+		t.Fatal("independent widget placement rejected", err)
 	}
 	clock.Surface = "transparent"
 	for _, change := range []func(*Display){

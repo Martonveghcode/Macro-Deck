@@ -1,3 +1,3 @@
 @echo off
-"%~dp0outputs\MacroDeck.exe"
+start "" "%~dp0outputs\MacroDeck.exe"
 if errorlevel 1 pause

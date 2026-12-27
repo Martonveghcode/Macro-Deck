@@ -7,7 +7,7 @@ try {
     $env:CGO_ENABLED = '0'
     Initialize-DeckWeb
     New-Item -ItemType Directory -Force -Path 'outputs' | Out-Null
-    Invoke-DeckCommand (Find-DeckGo) @('build','-trimpath','-ldflags','-s -w','-o',$Destination,'./cmd/macrodeck')
+    Invoke-DeckCommand (Find-DeckGo) @('build','-trimpath','-ldflags','-s -w -H=windowsgui','-o',$Destination,'./cmd/macrodeck')
     Copy-Item -LiteralPath 'THIRD-PARTY-NOTICES.txt' -Destination 'outputs/THIRD-PARTY-NOTICES.txt'
     Get-Item -LiteralPath $Destination | Select-Object FullName,Length
 } finally {

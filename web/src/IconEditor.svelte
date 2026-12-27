@@ -2,9 +2,11 @@
   import {ImagePlus,RotateCcw,Trash2} from '@lucide/svelte'
   import {icons,clamp,type Macro} from './model'
   import {compress,frame} from './picture'
+  import IconPack from './IconPack.svelte'
   import Photo from './Photo.svelte'
   let {macro,images}:{macro:Macro,images:Record<string,string>}=$props()
   let input:HTMLInputElement
+  let showPack=$state(false)
   let busy=$state(false),error=$state('')
   let drag:{id:number,x:number,y:number,left:number,top:number}|undefined
   let p=$derived(macro.picture)
@@ -32,6 +34,7 @@
   }
 </script>
 <div class="field-row">
+  <button class="subtle" aria-pressed={showPack} onclick={()=>showPack=!showPack}>Material icons</button>
   <button class="subtle" disabled={busy} onclick={()=>input.click()}><ImagePlus/>{busy?'Compressing…':p?'Replace image':'Import image'}</button>
   <input hidden style="display:none" type="file" bind:this={input} accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,image/gif" onchange={pick} aria-label="Custom icon file"/>
   {#if names.length}
@@ -42,6 +45,7 @@
   {/if}
   {#if p}<button class="small" title="Use a built-in icon" aria-label="Remove image" onclick={()=>delete macro.picture}><Trash2/></button>{/if}
 </div>
+{#if showPack}<IconPack pick={glyph=>{macro.glyph=glyph;delete macro.picture;showPack=false}}/>{/if}
 {#if error}<p class="danger" role="alert">{error}</p>{/if}
 {#if p}
   <div class="framing">
@@ -58,11 +62,15 @@
   </div>
 {:else}
   <div class="field-row">
-    <label>Icon<select bind:value={macro.icon}>{#each Object.keys(icons) as icon}<option value={icon}>{icon}</option>{/each}</select></label>
+    {#if macro.glyph}
+      <svg class="symbol" viewBox="0 0 24 24" fill={macro.color}><path d={macro.glyph}/></svg>
+      <button class="plain" onclick={()=>delete macro.glyph}>Use built-in icon</button>
+    {:else}<label>Icon<select bind:value={macro.icon}>{#each Object.keys(icons) as icon}<option value={icon}>{icon}</option>{/each}</select></label>{/if}
     <label>Icon color<input type="color" bind:value={macro.color}/></label>
   </div>
 {/if}
 <style>
+  .symbol{width:3em;height:3em}
   .field-row .subtle{flex:none}
   .framing{display:flex;align-items:center;gap:22px}
   .framing .crop{--photo-size:100%;width:136px;aspect-ratio:1;cursor:grab;touch-action:none;border:1px dashed var(--muted);border-radius:4px;background:var(--bg);overflow:hidden}

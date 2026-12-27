@@ -24,37 +24,72 @@ type marketSnapshot struct {
 	Quotes []quote `json:"quotes"`
 	Next   int64   `json:"next"`
 }
+type cachedQuote struct {
+	quote   quote
+	updated time.Time
+}
 type marketCache struct {
-	mu      sync.Mutex
-	key     string
-	minutes int
-	last    marketSnapshot
-	client  *http.Client
+	mu     sync.Mutex
+	values map[string]cachedQuote
+	client *http.Client
 }
 
 var quotesClient = &http.Client{Timeout: 3200 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func (e *Editor) marketData(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
-	settings := e.deck.Markets
-	enabled := settings != nil && e.deck.Assigned(config.StockSlot)
+	settings := e.deck.MarketFeed()
 	e.mu.Unlock()
-	if !enabled {
+	if len(settings.Symbols) == 0 {
 		http.NotFound(w, r)
 		return
 	}
-	reply(w, 200, e.markets.load(*settings))
+	if r.Method == "POST" {
+		var body struct{ Symbols []string }
+		if !readJSON(w, r, 1024, &body) {
+			return
+		}
+		allowed := map[string]bool{}
+		for _, s := range settings.Symbols {
+			allowed[s] = true
+		}
+		settings.Symbols = nil
+		for _, s := range body.Symbols {
+			if allowed[s] {
+				settings.Symbols = append(settings.Symbols, s)
+				delete(allowed, s)
+			}
+		}
+	}
+	if len(settings.Symbols) > 12 {
+		http.Error(w, "Request quotes in batches of 12 or fewer", 400)
+		return
+	}
+	reply(w, 200, e.markets.load(settings))
 }
 
-// The PC contacts the provider only on a visible widget's request. All paired
-// clients share a single refresh. Never accept provider URLs from a browser.
+// A single refresh runs at a time across paired browsers. Cache individual
+// symbols so switching tabs or editing a watchlist reuses existing quotes.
 func (c *marketCache) load(m config.MarketSettings) marketSnapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := strings.Join(m.Symbols, ",")
+	if c.values == nil {
+		c.values = map[string]cachedQuote{}
+	}
 	now := time.Now()
-	if key == c.key && m.Minutes == c.minutes && now.UnixMilli() < c.last.Next {
-		return c.last
+	interval := time.Duration(m.Minutes) * time.Minute
+	if len(c.values) > 1024 {
+		for s, v := range c.values {
+			if now.Sub(v.updated) > 24*time.Hour {
+				delete(c.values, s)
+			}
+		}
+	}
+	expiry := func(v cachedQuote) time.Time {
+		if v.quote.Stale || v.quote.Price <= 0 {
+			return v.updated.Add(5 * time.Minute)
+		}
+		return v.updated.Add(interval)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3500*time.Millisecond)
 	defer cancel()
@@ -62,38 +97,102 @@ func (c *marketCache) load(m config.MarketSettings) marketSnapshot {
 	if client == nil {
 		client = quotesClient
 	}
-	next := marketSnapshot{Quotes: make([]quote, len(m.Symbols)), Next: now.Add(time.Duration(m.Minutes) * time.Minute).UnixMilli()}
+	next := marketSnapshot{Quotes: make([]quote, len(m.Symbols)), Next: now.Add(interval).UnixMilli()}
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, 4)
 	for i, s := range m.Symbols {
+		old := c.values[s]
+		if due := expiry(old); now.Before(due) {
+			next.Quotes[i] = old.quote
+			next.Next = min(next.Next, due.UnixMilli())
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			limit <- struct{}{}
 			defer func() { <-limit }()
 			q := fetchQuote(ctx, client, s)
-			if q.Price <= 0 {
-				for _, old := range c.last.Quotes {
-					if old.Symbol == s {
-						q = old
-						q.Stale = true
-						break
-					}
-				}
+			if q.Price <= 0 && old.quote.Price > 0 {
+				q = old.quote
+				q.Stale = true
 			}
 			next.Quotes[i] = q
 		}()
 	}
 	wg.Wait()
 	for _, q := range next.Quotes {
-		if q.Stale || q.Price <= 0 {
-			next.Next = now.Add(5 * time.Minute).UnixMilli()
+		if !now.Before(expiry(c.values[q.Symbol])) {
+			entry := cachedQuote{q, now}
+			c.values[q.Symbol] = entry
+			next.Next = min(next.Next, expiry(entry).UnixMilli())
+		}
+	}
+	return next
+}
+
+type tickerMatch struct {
+	Symbol   string `json:"symbol"`
+	Name     string `json:"name"`
+	Exchange string `json:"exchange"`
+	Kind     string `json:"kind"`
+}
+
+// Only the authenticated local settings editor has access to search.
+func (e *Editor) searchMarkets(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Query string }
+	if !readJSON(w, r, 1024, &body) {
+		return
+	}
+	query := strings.TrimSpace(body.Query)
+	if query == "" || len(query) > 256 {
+		http.Error(w, "Enter a company or ticker", 400)
+		return
+	}
+	endpoint := "https://query1.finance.yahoo.com/v1/finance/search?quotesCount=8&newsCount=0&listsCount=0&q=" + url.QueryEscape(query)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint, nil)
+	if err != nil {
+		http.Error(w, "Invalid query", 400)
+		return
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroDeck/1.0")
+	client := e.markets.client
+	if client == nil {
+		client = quotesClient
+	}
+	res, err := client.Do(req)
+	const unavailable = "Yahoo search is unavailable. Enter an exact symbol instead."
+	if err != nil {
+		http.Error(w, unavailable, 502)
+		return
+	}
+	defer res.Body.Close()
+	var data struct {
+		Quotes []struct{ Symbol, Shortname, Longname, ExchDisp, QuoteType string }
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 256<<10)).Decode(&data) != nil {
+		http.Error(w, unavailable, 502)
+		return
+	}
+	matches := []tickerMatch{}
+	seen := map[string]bool{}
+	for _, q := range data.Quotes {
+		if !config.ValidTicker(q.Symbol) || seen[q.Symbol] {
+			continue
+		}
+		name := q.Shortname
+		if name == "" {
+			name = q.Longname
+		}
+		matches = append(matches, tickerMatch{q.Symbol, name, q.ExchDisp, q.QuoteType})
+		seen[q.Symbol] = true
+		if len(matches) == 8 {
 			break
 		}
 	}
-	c.key, c.minutes, c.last = key, m.Minutes, next
-	return next
+	reply(w, 200, matches)
 }
+
 func fetchQuote(ctx context.Context, client *http.Client, symbol string) quote {
 	q := quote{Symbol: symbol}
 	endpoint := "https://query1.finance.yahoo.com/v8/finance/chart/" + url.PathEscape(symbol) + "?interval=1d&range=5d"

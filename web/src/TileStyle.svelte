@@ -1,16 +1,14 @@
 <script lang="ts">
   import {Copy, Scan} from '@lucide/svelte'
   import type {Rect} from './model'
-  let {tile=$bindable(),button,theme,compact=false,onSurface}:{tile:Rect,button:boolean,theme:string,compact?:boolean,onSurface?:()=>void}=$props()
-  const shapes=['default','square','round','pill','circle']
+  let {tile=$bindable(),theme}:{tile:Rect,theme:string}=$props()
+  const choices=['default','square','round','pill','circle','logo']
   const shapeName=(id:string)=>id==='logo'?'Fit to logo':id[0].toUpperCase()+id.slice(1)
-  const choices=$derived(button?[...shapes,'logo']:shapes)
   const mode=$derived(!tile.surface?'theme':tile.surface==='transparent'?'transparent':'color')
   let copied=$state('')
   function surface(value:string){
     if(value==='theme')delete tile.surface
     else tile.surface=value==='color'?theme:'transparent'
-    onSurface?.()
   }
   function choose(shape:string){
     if(shape==='logo'&&tile.shape!=='logo'&&!tile.surface)tile.surface='transparent'
@@ -23,7 +21,6 @@
     }catch{copied='Clipboard unavailable'}
   }
 </script>
-{#if !compact}
   <div class="shape-row">
     {#each choices as shape}
       <button aria-pressed={tile.shape===shape} onclick={()=>choose(shape)}>
@@ -31,11 +28,7 @@
       </button>
     {/each}
   </div>
-{/if}
 <div class="field-row">
-  {#if compact}
-    <label>Shape<select value={tile.shape} onchange={e=>choose(e.currentTarget.value)}>{#each choices as shape}<option value={shape}>{shapeName(shape)}</option>{/each}</select></label>
-  {/if}
   <label>{tile.shape==='logo'?'Logo edge':'Background'}
     <select value={mode} onchange={e=>surface(e.currentTarget.value)}>
       <option value="theme">Theme</option>

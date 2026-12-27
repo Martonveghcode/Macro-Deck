@@ -1,4 +1,4 @@
-import {at,clamp,defaults,floatingClock,GRID_W,H,overlap,type Tab,type Display,type Rect} from './model'
+import {at,clamp,GRID_W,H,overlap,type Tab,type Display,type Rect} from './model'
 
 export type Tracks = Pick<Display,'columns'|'rows'>
 
@@ -37,22 +37,12 @@ function readingOrder(tiles:Rect[],cols:number){
   return order
 }
 
-function sidebar(tiles:Rect[],reset=false){
-  const widgets=tiles.slice(-2)
-  if(!reset&&floatingClock(tiles)>=0){
-    const [clock,media]=widgets
-    return [clock,media.x>=GRID_W?media:at(media,defaults().tiles[17])]
-  }
-  if(!reset&&widgets.every(t=>t.x>=GRID_W)&&!overlap(widgets[0],widgets[1]))return widgets
-  return defaults().tiles.slice(-2).map((rect,i)=>at(widgets[i],rect))
-}
-
 // Dividers change geometry only. Keep the identity, style and visual order of swapped tiles.
 export function arrange(tiles:Rect[],tracks:Tracks){
   const positions=cells(tracks)
   const result=tiles.slice(0,-2)
   readingOrder(tiles,tracks.columns.length).forEach((i,k)=>result[i]=at(tiles[i],positions[k]))
-  return [...result,...sidebar(tiles)]
+  return [...result,...tiles.slice(-2)]
 }
 
 export function resizeGrid(deck:Tab,cols:number,rows:number,reset=false){
@@ -68,24 +58,13 @@ export function resizeGrid(deck:Tab,cols:number,rows:number,reset=false){
   const positions=cells(tracks)
   const buttons=positions.map((rect,i)=>i<order.length?at(d.tiles[order[i]],rect):rect)
   deck.slots=positions.map((_,i)=>deck.slots[order[i]]||'')
-  d.tiles=[...buttons,...sidebar(d.tiles,reset)]
+  d.tiles=[...buttons,...d.tiles.slice(-2)]
   Object.assign(d,tracks)
   return true
 }
 
 export function setFree(d:Display,free:boolean){
   d.free=free
-  const fixed=d.tiles.filter((_,i)=>i!==floatingClock(d.tiles))
+  const fixed=d.tiles.slice(0,-2)
   if(!free&&fixed.some((a,i)=>fixed.slice(0,i).some(b=>overlap(a,b))))d.tiles=arrange(d.tiles,d)
-}
-
-// Restore the clock to the sidebar only if its new background would cover a control.
-export function dockClock(d:Display){
-  const i=d.tiles.length-2, clock=d.tiles[i]
-  if(d.free||floatingClock(d.tiles)>=0||!d.tiles.some((t,j)=>i!==j&&overlap(clock,t)))return
-  const media=d.tiles[i+1]
-  const dock=defaults().tiles[16]
-  if(media.y>=84)dock.height=media.y
-  d.tiles[i]=at(clock,dock)
-  setFree(d,false)
 }

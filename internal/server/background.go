@@ -17,6 +17,14 @@ import (
 // Callers hold the editor lock. Filesystem work happens after releasing it.
 func (e *Editor) photo(id string) config.Action {
 	if d := e.deck.Display; d != nil && d.Wallpaper != nil {
+		for _, s := range d.Wallpaper.Scenes {
+			if src := s.Options.Image; src != nil && src.ID == id {
+				return config.Action{Type: native.BackgroundImage, Value: src.Path}
+			}
+			if src := s.Options.Folder; src != nil && src.ID == id {
+				return config.Action{Type: native.BackgroundFolder, Value: src.Path}
+			}
+		}
 		if src := d.Wallpaper.Image; src != nil && src.ID == id {
 			return config.Action{Type: native.BackgroundImage, Value: src.Path}
 		}
@@ -30,6 +38,11 @@ func (e *Editor) photo(id string) config.Action {
 func (e *Editor) approvedPhotos(w *config.Wallpaper) bool {
 	if w == nil {
 		return true
+	}
+	for _, s := range w.Scenes {
+		if !e.approvedPhotos(s.Options) {
+			return false
+		}
 	}
 	matches := func(source *config.PhotoSource, kind config.Kind) bool {
 		return source == nil || e.photo(source.ID) == (config.Action{Type: kind, Value: source.Path})

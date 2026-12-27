@@ -23,7 +23,7 @@ func TestSessionManager(t *testing.T) {
 	}()
 	select {
 	case m := <-ready:
-		t.Logf("Windows session manager subscribed; Spotify available=%v, playback=%s", m.Available, m.Playback)
+		t.Logf("Windows session manager subscribed; Spotify open=%v, available=%v, playback=%s, title=%v, artwork=%v", m.Open, m.Available, m.Playback, m.Title != "", m.Artwork != "")
 		cancel()
 		select {
 		case err := <-done:

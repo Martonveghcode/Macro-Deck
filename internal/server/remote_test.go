@@ -59,6 +59,8 @@ func TestPairedDisplay(t *testing.T) {
 	r := req("GET", "/api/events", "")
 	r.Header.Set("Authorization", "Bearer "+f.server.key)
 	send(r, 401)
+	send(req("POST", "/api/markets", `{"symbols":["MSFT"]}`), 401)
+	send(req("POST", "/api/news/0/brief", ""), 401)
 	first := code()
 	r = req("POST", "/api/login", first)
 	r.RemoteAddr = "192.168.2.3:51111"
@@ -87,6 +89,13 @@ func TestPairedDisplay(t *testing.T) {
 	for _, path := range []string{"/api/remote", "/api/settings", "/settings"} {
 		send(req("GET", path, ""), 404)
 	}
+	send(req("POST", "/api/markets/search", `{"query":"MSFT"}`), 413)
+	ed.deck.Display = &config.Display{Widgets: []config.Widget{{Kind: "stocks", Stocks: &config.StockOptions{Symbols: []string{"MSFT"}}}}}
+	send(req("POST", "/api/markets", `{"symbols":["unknown"]}`), 200)
+	ed.deck.Display.Widgets = append(ed.deck.Display.Widgets, config.Widget{Kind: "news", ID: "brief", Topic: "astronomy"})
+	send(req("POST", "/api/news/0/brief", `{"topic":"override"}`), 413)
+	send(req("POST", "/api/news/0/unknown", ""), 404)
+	send(req("POST", "/api/news/0/brief", ""), 403)
 	send(req("POST", "/api/pick/file", ""), 405)
 	send(req("POST", "/api/run/test1", ""), 404)
 	send(req("POST", "/api/run/test0", ""), 202)

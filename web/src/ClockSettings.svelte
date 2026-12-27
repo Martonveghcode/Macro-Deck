@@ -1,18 +1,9 @@
 <script lang="ts">
   import type {Display} from './model'
-  import {dockClock} from './grid'
   let {display=$bindable()}:{display:Display}=$props()
-  const tile=$derived(display.tiles[display.tiles.length-2])
-  const floating=$derived(tile.surface==='transparent')
   const faces=['classic','minimal','duotone','stacked'] as const
-  function float(enabled:boolean){
-    if(enabled)tile.surface='transparent'
-    else {delete tile.surface;dockClock(display)}
-  }
 </script>
 <section class="box">
-  <label class="switcher">Show clock<input type="checkbox" checked={!display.hideClock} onchange={e=>display.hideClock=!e.currentTarget.checked}/></label>
-  {#if !display.hideClock}
     <div class="faces" role="group" aria-label="Clock style">
       {#each faces as face}
         <button class={face} aria-pressed={(display.clockStyle||'classic')===face} onclick={()=>display.clockStyle=face}>
@@ -22,10 +13,6 @@
         </button>
       {/each}
     </div>
-    <div>
-      <label class="switcher">Floating clock<input type="checkbox" checked={floating} onchange={e=>float(e.currentTarget.checked)}/></label>
-      <small>Remove the background and drag the clock anywhere in Layout. Buttons underneath still work.</small>
-    </div>
     <label class="slider"><span>Clock size</span><input aria-label="Clock size" type="range" min="50" max="120" step="5" value={display.clockSize||100} oninput={e=>display.clockSize=e.currentTarget.valueAsNumber}/><output>{display.clockSize||100}%</output></label>
     <div class="field-row">
       <label>Clock text<input type="color" value={display.clockColor||'#f0f6fc'} oninput={e=>display.clockColor=e.currentTarget.value}/></label>
@@ -33,9 +20,9 @@
       <button class="plain" onclick={()=>{delete display.clockColor;delete display.clockAccent}}>Use theme colors</button>
     </div>
     <label class="switcher">Analog dial<input type="checkbox" checked={!display.hideDial} onchange={e=>display.hideDial=!e.currentTarget.checked}/></label>
+    <label class="switcher">Digital time<input type="checkbox" checked={!display.hideTime} onchange={e=>display.hideTime=!e.currentTarget.checked}/></label>
     <label class="switcher">Show date<input type="checkbox" checked={!display.hideDate} onchange={e=>display.hideDate=!e.currentTarget.checked}/></label>
     <label class="switcher">12-hour time<input type="checkbox" bind:checked={display.twelveHour}/></label>
-  {/if}
 </section>
 <style>
   .faces{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:7px}

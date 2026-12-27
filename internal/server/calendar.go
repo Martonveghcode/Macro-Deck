@@ -1,0 +1,196 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	_ "time/tzdata"
+
+	ical "github.com/emersion/go-ical"
+	"macrodeck/internal/config"
+	"macrodeck/internal/secret"
+)
+
+type appointment struct {
+	Title    string    `json:"title"`
+	Location string    `json:"location,omitempty"`
+	Start    time.Time `json:"start"`
+	End      time.Time `json:"end"`
+	AllDay   bool      `json:"allDay"`
+}
+type calendarFeed struct {
+	mu      sync.Mutex
+	file    string
+	events  []appointment
+	updated time.Time
+}
+
+func googleFeed(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host == "calendar.google.com" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && strings.HasPrefix(u.Path, "/calendar/ical/") && strings.HasSuffix(u.Path, "/basic.ics") && !strings.Contains(u.Path, "..")
+}
+
+func (c *calendarFeed) status(w http.ResponseWriter, r *http.Request) {
+	_, err := os.Stat(c.file)
+	reply(w, 200, map[string]bool{"connected": err == nil})
+}
+
+const calendarPurpose = "MacroDeck Google Calendar"
+
+func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL        string
+		Disconnect bool
+	}
+	if !readJSON(w, r, 4096, &body) {
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(20 * time.Second))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if body.Disconnect {
+		if err := os.Remove(c.file); err != nil && !os.IsNotExist(err) {
+			http.Error(w, "Could not disconnect", 500)
+			return
+		}
+		c.events = nil
+		c.updated = time.Time{}
+	} else {
+		link := strings.TrimSpace(body.URL)
+		if !googleFeed(link) {
+			http.Error(w, "Use the Google Calendar iCal address ending in basic.ics", 400)
+			return
+		}
+		events, err := fetchCalendar(r.Context(), link)
+		if err != nil {
+			http.Error(w, "Could not read that Google calendar. Check the iCal address.", 400)
+			return
+		}
+		protected, err := secret.Protect([]byte(link), calendarPurpose, true)
+		if err != nil || config.Replace(c.file, protected) != nil {
+			http.Error(w, "Could not save this connection.", 500)
+			return
+		}
+		c.events = events
+		c.updated = time.Now()
+	}
+	w.WriteHeader(204)
+}
+
+func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.updated) > 5*time.Minute {
+		data, err := os.ReadFile(c.file)
+		if err != nil {
+			http.Error(w, "Connect Google Calendar in Widgets.", 409)
+			return
+		}
+		raw, err := secret.Protect(data, calendarPurpose, false)
+		defer clear(raw)
+		if err != nil || !googleFeed(string(raw)) {
+			http.Error(w, "Reconnect Google Calendar.", 409)
+			return
+		}
+		events, err := fetchCalendar(r.Context(), string(raw))
+		if err != nil {
+			http.Error(w, "Calendar unavailable. Retrying shortly.", 502)
+			return
+		}
+		c.events = events
+		c.updated = time.Now()
+	}
+	reply(w, 200, c.events)
+}
+func fetchCalendar(ctx context.Context, link string) ([]appointment, error) {
+	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	const maxFeed = 16 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFeed+1))
+	if resp.StatusCode != 200 || err != nil || len(data) > maxFeed {
+		return nil, errors.New("invalid calendar response")
+	}
+	return appointments(data, time.Now())
+}
+
+func appointments(data []byte, now time.Time) ([]appointment, error) {
+	cal, err := ical.NewDecoder(bytes.NewReader(data)).Decode()
+	if err != nil {
+		return nil, err
+	}
+	from, to := now.AddDate(0, 0, -8), now.AddDate(0, 0, 9)
+	events := cal.Events()
+	type instance struct {
+		uid string
+		at  int64
+	}
+	overrides := map[instance]bool{}
+	for _, event := range events {
+		if id := event.Props.Get("RECURRENCE-ID"); id != nil {
+			uid, _ := event.Props.Text("UID")
+			at, _ := id.DateTime(time.Local)
+			overrides[instance{uid, at.Unix()}] = true
+		}
+	}
+	items := []appointment{}
+	for _, event := range events {
+		if status, _ := event.Status(); status == ical.EventCancelled {
+			continue
+		}
+		start, err := event.DateTimeStart(time.Local)
+		if err != nil || start.IsZero() {
+			continue
+		}
+		end, err := event.DateTimeEnd(time.Local)
+		if err != nil || end.Before(start) {
+			continue
+		}
+		allDay := event.Props.Get("DTSTART").ValueType() == ical.ValueDate
+		title, _ := event.Props.Text("SUMMARY")
+		if title == "" {
+			title = "Busy"
+		}
+		location, _ := event.Props.Text("LOCATION")
+		uid, _ := event.Props.Text("UID")
+		duration := end.Sub(start)
+		if duration == 0 {
+			duration = time.Minute
+		}
+		times := []time.Time{start}
+		if rule := event.Props.Get("RRULE"); rule != nil {
+			if strings.Contains(rule.Value, "SECONDLY") || strings.Contains(rule.Value, "MINUTELY") {
+				continue
+			}
+			set, err := event.RecurrenceSet(time.Local)
+			if err != nil || set == nil {
+				continue
+			}
+			times = set.Between(from.Add(-duration), to, true)
+		}
+		for _, at := range times {
+			until := at.Add(duration)
+			if at.After(to) || !until.After(from) || event.Props.Get("RECURRENCE-ID") == nil && overrides[instance{uid, at.Unix()}] {
+				continue
+			}
+			items = append(items, appointment{title, location, at, until, allDay})
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Start.Before(items[j].Start) })
+	return items, nil
+}

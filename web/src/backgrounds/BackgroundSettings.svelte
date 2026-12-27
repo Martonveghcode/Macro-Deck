@@ -1,5 +1,6 @@
 <script lang="ts">
   import {Image,FolderOpen,RefreshCcw,Snowflake,Check,Layers} from '@lucide/svelte'
+  import {clone} from '../model'
   import Backdrop from './Backdrop.svelte'
   import Slider from './Slider.svelte'
   import {wallpaperDefaults,type Wallpaper,type Mode} from './options'
@@ -17,6 +18,21 @@
   const effect=$derived(mode!=='solid'&&mode!=='image'&&mode!=='folder'?w[mode]:undefined)
   const snow=$derived(w.snow)
   const animated=$derived(mode==='heat'||mode==='liquid'||mode==='ascii')
+  function capture(){
+    const {scenes,rotation,every,fade,zoom,zoomSeconds,...options}=w
+    return {options:clone(options),color:base}
+  }
+  function add(){
+    w.scenes??=[]
+    const hour=Array.from({length:24},(_,i)=>String((i+7)%24).padStart(2,'0')+':00').find(at=>!w.scenes?.some(s=>s.at===at))!
+    w.scenes.push({...capture(),at:hour,name:'Background '+(w.scenes.length+1)})
+  }
+  function load(i:number){
+    const scene=w.scenes![i]
+    delete w.image;delete w.folder
+    Object.assign(w,clone(scene.options))
+    base=scene.color
+  }
   function reset(){
     const defaults=wallpaperDefaults()
     if(mode==='heat')delete w.heat.echoSpeed
@@ -187,6 +203,29 @@
   </section>
 {/if}
 
+<section class="box">
+  <h3>Transitions &amp; schedule</h3>
+  <div class="field-row">
+    <label>Background changes<select value={w.rotation||'manual'} onchange={e=>{w.rotation=e.currentTarget.value as Wallpaper['rotation'];w.every||=60;w.fade??=1}}>
+      <option value="manual">Manual</option><option value="interval">Interval</option><option value="daily">Time of day</option>
+    </select></label>
+    {#if w.rotation==='interval'}<label>Every (s)<input type="number" min="1" max="86400" bind:value={w.every}/></label>{/if}
+    <label>Fade (s)<input type="number" min="0" max="30" step="0.1" value={w.fade??0} onchange={e=>w.fade=+e.currentTarget.value}/></label>
+    <label>Photo zoom (%)<input type="number" min="0" max="100" value={w.zoom??0} onchange={e=>w.zoom=+e.currentTarget.value}/></label>
+    {#if w.zoom}<label>Zoom time (s)<input type="number" min="1" max="86400" value={w.zoomSeconds||60} onchange={e=>w.zoomSeconds=+e.currentTarget.value}/></label>{/if}
+  </div>
+  <small>Save a copy of the current background, then design the next one. Use Load to edit a copy and Update to replace it. Rotation plays outside this editor. Fade and zoom also apply to slideshows.</small>
+  {#each w.scenes||[] as scene,i}
+    <div class="field-row">
+      <label>Name<input maxlength="24" bind:value={scene.name}/></label>
+      {#if w.rotation==='daily'}<label>Start time<input type="time" bind:value={scene.at}/></label>{/if}
+      <button class="plain" onclick={()=>load(i)}>Load</button>
+      <button class="plain" onclick={()=>Object.assign(scene,capture())}>Update</button>
+      <button class="plain danger" onclick={()=>w.scenes!.splice(i,1)}>Remove</button>
+    </div>
+  {/each}
+  <button class="subtle" disabled={(w.scenes?.length||0)>=24} onclick={add}>Add current background</button>
+</section>
 <style>
   .choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 8px}
   .choices button{flex-direction:column;gap:5px;border-radius:6px;min-width:0;font-size:12px;color:var(--secondary);padding:3px 3px 6px}

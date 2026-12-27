@@ -1,8 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { LayoutGrid, X, Plus, Check, CircleAlert, Pause, Play, SkipBack, SkipForward, LockKeyhole, House, Settings2, MoveDiagonal2 } from '@lucide/svelte'
+  import Device from './Device.svelte'
+  import Glyph from './Glyph.svelte'
+  import {part,spacing,dayChoice} from './design'
+  import News from './News.svelte'
+  import {items,visible,placement,floating,fill,panel as widgetStyle,radius,title} from './widgets'
   import Stocks from './Stocks.svelte'
-  import { STOCKS } from './model'
+  import { STOCKS,overlap } from './model'
+  import WidgetFrame from './WidgetFrame.svelte'
+  import {watchQuotes} from './quotes.svelte'
+  import {animatePress} from './press'
   import Clock from './Clock.svelte'
   import GridLines from './GridLines.svelte'
   import {arrange, type Tracks} from './grid'
@@ -11,7 +19,7 @@
   import Backdrop from './backgrounds/Backdrop.svelte'
   import { connect, execute, api, openEditor, remote, type Snapshot, type Result } from './api'
   import PairDisplay from './PairDisplay.svelte'
-  import { clone, icons, geometry, defaults, calibratedSize, screenKey, W,H, type Preview, type Rect } from './model'
+  import { clone, icons, geometry, defaults, calibratedSize, screenKey, W,H, type Preview, type Rect,type Frame,type Item } from './model'
   let deck = $state<Snapshot>()
   let lab = $state<Preview>()
   let studio:Window|null=null
@@ -38,15 +46,59 @@
   const songTitle=$derived(player?.title?.replace(/\s+[([](?:with |feat\.? |ft\.? |featuring ).+[)\]]$/i,'')||'No track playing')
   const playing=$derived(player?.playback==='playing')
   const display=$derived(lab?.display||current?.display||defaults())
-  const wallpaper=$derived(lab?lab.display.wallpaper:deck?.display?.wallpaper)
-  const artwork=$derived(!!wallpaper&&(wallpaper.mode!=='solid'||wallpaper.snow.enabled))
+  const list=$derived(items(display))
+  const arranging=$derived(!!lab?.widgetEdit||!!lab?.edit&&!lab?.grid)
+  const widgets=$derived(visible(display,!!(player?.open??player?.available),lab?.widgetEdit?lab.widgetId:undefined))
+  const chrome=$derived(display.chrome)
+  let now=$state(new Date())
+  let lastSwitch=''
+  $effect(()=>{
+    if(!deck||lab)return
+    const rules=[deck,...deck.tabs||[]].flatMap((t,i)=>(t.display?.switchAt||[]).map(at=>({at,i})))
+    const rule=dayChoice(rules,r=>r.at,now)
+    if(!rule){lastSwitch='';return}
+    const [hour,minute]=rule.at.split(':').map(Number)
+    const at=new Date(now)
+    at.setHours(hour,minute,0,0)
+    if(at>now)at.setDate(at.getDate()-1)
+    const key=at.getTime()+'-'+rule.i
+    if(key!==lastSwitch){lastSwitch=key;tab=rule.i;screen='deck'}
+  })
+  const base=$derived(lab?lab.display.wallpaper:deck?.display?.wallpaper)
+  const scene=$derived.by(()=>{
+    if(lab?.backgroundEdit||!base?.scenes?.length)return
+    if(base.rotation==='daily')return dayChoice(base.scenes,s=>s.at,now)
+    if(base.rotation==='interval')return base.scenes[Math.floor(+now/1000/(base.every||60))%base.scenes.length]
+  })
+  const wallpaper=$derived(scene&&base?{...scene.options,fade:base.fade,zoom:base.zoom,zoomSeconds:base.zoomSeconds}:base)
+  const artwork=$derived(!!wallpaper&&(!!scene||wallpaper.mode!=='solid'||wallpaper.snow.enabled))
   const home=$derived(lab?.home||deck?.home)
   const buttons=$derived(lab?.slots||current?.slots||[])
   const count=$derived(buttons.length)
   const isHome=$derived(screen==='home'&&home?.enabled)
+  const legacy=$derived((lab?.markets??deck?.markets)?.symbols||[])
+  const savedSymbols=$derived.by(()=>{
+    if(!deck)return new Set<string>()
+    const symbols=new Set<string>()
+    for(const t of [deck,...(deck.tabs||[])]){
+      for(const w of t.display?.widgets||[])if(w.kind==='stocks')for(const s of w.stocks.symbols)symbols.add(s)
+      if(t.slots.some(b=>b?.id===STOCKS))for(const s of deck.markets?.symbols||[])symbols.add(s)
+    }
+    return symbols
+  })
+  const feedKey=$derived.by(()=>{
+    if(isHome||!deck)return ''
+    const symbols=new Set(widgets.flatMap(w=>w.kind==='stocks'?w.stocks.symbols:[]))
+    if(buttons.some(b=>b?.id===STOCKS))for(const s of legacy)symbols.add(s)
+    const requested=[...symbols].filter(s=>savedSymbols.has(s)).sort()
+    return requested.length?[deck.revision,...requested].join(','):''
+  })
+  const feed=watchQuotes(()=>feedKey)
+  const pressEffect=$derived((lab?lab.pressEffect:deck?.pressEffect)||'press')
+  const mediaColors=$derived(display.mediaColors)
   let feedback=$state<Record<string,Result>>({})
   const timers=new Map<string,ReturnType<typeof setTimeout>>()
-  const message:Record<string,string>={simulated:'Dry run ✓',success:'Done',failed:'Failed',timeout:'Timed out',cancelled:'Cancelled',running:'Cancel'}
+  const message:Record<string,string>={simulated:'Dry run ✓',success:'',failed:'Failed',timeout:'Timed out',cancelled:'Cancelled',running:'Cancel'}
   const mediaResult=$derived(Object.values(feedback).find(f=>f.id.startsWith('media:')))
   const failed=(f:Result)=>f.status==='timeout'||f.status==='failed'
   function show(f:Result){
@@ -56,7 +108,7 @@
   }
   async function run(id:string,command?:string){
     if(!online)return
-    if(lab?.edit)return
+    if(lab?.edit||lab?.widgetEdit)return
     if(lab?.test){
       show({id,run:0,status:lab.failure?'failed':'simulated'})
       return
@@ -105,11 +157,12 @@
     send({type:'tracks',...tracks,tiles})
   }
   function start(e:PointerEvent,index:number,op:'move'|'nw'|'se'){
-    if(!lab?.edit||lab.grid||drag||e.button!==0)return
+    if(!lab||!arranging||drag||e.button!==0)return
     e.preventDefault();e.stopPropagation()
     selected=index;send({type:'select',index})
     if(!lab.resize&&op!=='move')return
     const element=e.currentTarget as HTMLElement
+    element.focus({preventScroll:true})
     element.setPointerCapture(e.pointerId)
     const board=element.closest('.board')!.getBoundingClientRect()
     drag={id:index,x:e.clientX,y:e.clientY,scaleX:W/board.width,scaleY:H/board.height,op,tiles:clone(display.tiles),pointer:e.pointerId}
@@ -127,24 +180,26 @@
     }
     drag=undefined;interim=undefined
   }
-  function place(t:Rect,index:number){
+  function place(t:Rect){
     const gap=display.gap
     const w=t.width-gap,h=t.height-gap
-    const r=t.shape==='square'?0:t.shape==='round'?38:t.shape==='logo'?0:t.shape==='default'?display.radius:999
-    let scale:number
-    if(index===count){
-      // Size from the actual content, including the second line in stacked mode.
-      const stacked=display.clockStyle==='stacked'
-      const width=stacked?(display.hideDate?200:318):display.twelveHour?378:324
-      const height=(display.hideDial?0:220)+(stacked?188:104)+(display.hideDate?0:35)
-      const circle=t.shape==='circle'&&t.surface!=='transparent'
-      const fit=circle?Math.min(w,h)/Math.hypot(width,height):Math.min(w/width,h/height)
-      scale=fit*((display.clockSize||100)/100)
-    }else if(t.shape==='circle')scale=Math.min(index<count?1:2,Math.min(w,h)/(index<count?150:436))
-    else scale=index<count?Math.min(1,w/165,h/133):Math.min(w/322,h/358)
+    const r=t.radius??(t.shape==='square'?0:t.shape==='round'?38:t.shape==='logo'?0:t.shape==='default'?display.radius:999)
+    const scale=t.shape==='circle'?Math.min(1,Math.min(w,h)/150):Math.min(1,w/165,h/133)
     return 'left:'+t.x/W*100+'%;top:'+t.y/H*100+'%;width:'+t.width/W*100+'%;height:'+t.height/H*100+'%;--pad-gap:'+gap/40+'em;--curve:'+r/20+'em;--scale:'+scale+';--accent-tile:'+display.accent
   }
+  function widgetScale(w:Item,f:Frame){
+    const gap=floating(w)?0:display.gap
+    const width=f.width-gap,height=f.height-gap
+    if(w.kind==='spotify')return Math.min(width/322,height/(player?.artwork&&!widgetStyle(w).parts?.cover?.hidden?358:160))
+    const stacked=display.clockStyle==='stacked'
+    const cw=display.hideTime?(display.hideDate?220:318):stacked?(display.hideDate?200:318):display.twelveHour?378:324
+    const ch=(display.hideDial?0:220)+(display.hideTime?0:stacked?188:104)+(display.hideDate?0:35)
+    return Math.min(width/cw,height/Math.max(1,ch))*(display.clockSize||100)/100
+  }
   onMount(()=>{
+    const tick=()=>now=new Date()
+    const timer=setInterval(tick,1000)
+    document.addEventListener('visibilitychange',tick)
     const resize=()=>{
       width=window.visualViewport?.width??window.innerWidth;height=window.visualViewport?.height??window.innerHeight
       if(studio?.closed){studio=null;lab=undefined;drag=undefined;interim=undefined}
@@ -162,6 +217,7 @@
       else if(event.kind==='result')show(event.data)
     },auth=>{online=false;locked=auth})
     return ()=>{
+      clearInterval(timer);document.removeEventListener('visibilitychange',tick)
       close();timers.forEach(t=>clearTimeout(t))
       window.removeEventListener('resize',resize);window.removeEventListener('focus',resize)
       window.visualViewport?.removeEventListener('resize',resize)
@@ -175,75 +231,110 @@
 {:else if locked||!deck}
   <section class="pair">
     {#if locked}<LockKeyhole/>{:else}<LayoutGrid/>{/if}
-    <p>{locked?'Open the private link from the Macro Deck console on this PC.':'Connecting to the local deck…'}</p>
+    <p>{locked?'Open the dashboard from the Macro Deck tray icon on this PC.':'Connecting to the local deck…'}</p>
   </section>
 {:else}
   <main class={{preview,artwork}} style:width={size+'px'} style:height={size/ratio+'px'} style:font-size={size/67+'px'}
     style:--tile-opacity={(wallpaper?.tileOpacity??100)+'%'}
-    style:--highlight={display.accent} style:--bg={display.background} style:--pad={display.surface}
+    style:--highlight={display.accent} style:--bg={scene?.color||display.background} style:--pad={display.surface}
     style:--button-icon={display.iconSize/20+'em'} style:--button-label={display.fontSize/20+'em'}>
-    {#if artwork&&wallpaper}<Backdrop options={wallpaper}/>{/if}
+    {#if artwork&&wallpaper}
+      {#key scene}<Backdrop options={wallpaper} color={scene?.color} duration={scene?Math.min(base?.fade??1,base?.rotation==='interval'?base.every||60:30)*1000:0}/>{/key}
+    {/if}
     <div class="floating-controls">
       <nav class="tabs" aria-label="Dashboard">
         {#each tabNames as name,i}
-          <button aria-pressed={!isHome&&active===i} onclick={()=>chooseTab(i)}>{name}</button>
+          <button style={part(chrome,'tabs')} aria-pressed={!isHome&&active===i} onclick={()=>chooseTab(i)}>{name}</button>
         {/each}
-        {#if home?.enabled}<button class="home-tab" aria-label="Home" title="Home" aria-pressed={!!isHome} onclick={()=>screen='home'}><House/></button>{/if}
+        {#if home?.enabled}<button style={part(chrome,'home')} class="home-tab"  aria-label="Home" title="Home" aria-pressed={!!isHome} onclick={()=>screen='home'}><Glyph value={chrome?.parts?.home}><House/></Glyph></button>{/if}
       </nav>
       {#if !remote}
         <div class="tools">
-          <button title="Settings" aria-label="Settings" onclick={()=>settings('general')}><Settings2/></button>
+          <button style={part(chrome,'settings')} title="Settings"  aria-label="Settings" onclick={()=>settings('general')}><Glyph value={chrome?.parts?.settings}><Settings2/></Glyph></button>
         </div>
       {/if}
     </div>
     {#if isHome && home}
-      <Home options={home} connection={deck.connection} {feedback} {online} {run}/>
+      <Home {chrome} options={home} connection={deck.connection} {feedback} {online} {run}/>
     {:else}
-      <div class={['board',{editing:lab?.edit,free:display.free}]}>
-        {#each (interim||display.tiles) as t,i}
+      <div class={['board',{editing:arranging||lab?.edit,free:display.free}]}>
+        {#each (interim||display.tiles).slice(0,count) as t,i}
           {const b=$derived(buttons[i])}
           {const f=$derived(b?feedback[b.id]:null)}
-          {const hide=$derived(i===count?display.hideClock:i===count+1?display.hideMedia:!b&&display.hideEmpty)}
+          {const hide=$derived(t.hidden||!b&&(display.hideEmpty||widgets.some(w=>overlap(placement(display,w),t))))}
           {#if (!hide||lab?.edit)&&!(display.free&&i<count&&!b)}
-            {const floating=$derived(i===count&&t.surface==='transparent')}
-            <div class={['tile',{selected:lab?.edit&&!lab.grid&&selected===i,hidden:hide,floating,circular:t.shape==='circle'&&!floating,logo:t.shape==='logo',bare:t.surface==='transparent'}]}
-              data-slot={i} style={place(t,i)} style:--tile-surface={t.surface||undefined}>
-              {#if i===count}
-                <Clock options={display}/>
-              {:else if i===count+1}
-                <section class="media panel" aria-label="Spotify">
-                  {#if player?.available&&player.artwork}<img class="cover" alt="" src={player.artwork}/>{/if}
-                  <div class="song" aria-live="polite">
-                    <strong title={player?.title}>{mediaResult&&failed(mediaResult)?mediaResult.message||message[mediaResult.status]:player?.available?songTitle:'No active session'}</strong>
-                  </div>
-                  <div class="transport">
-                    <button disabled={!online||!player?.available||lab?.edit} aria-label="Previous track" onclick={()=>run('media:previous')}><SkipBack/></button>
-                    <button class="primary" disabled={!online||!player?.available||lab?.edit} aria-label={playing?'Pause':'Play'} onclick={()=>run('media:toggle')}>{#if playing}<Pause/>{:else}<Play/>{/if}</button>
-                    <button disabled={!online||!player?.available||lab?.edit} aria-label="Next track" onclick={()=>run('media:next')}><SkipForward/></button>
-                  </div>
-                </section>
-              {:else if b?.id===STOCKS}
-                <Stocks settings={lab?.markets??deck.markets} revision={deck.revision}/>
+            <div class={['tile',{customFill:t.opacity!=null,selected:lab?.edit&&!lab.grid&&selected===i,hidden:hide,circular:t.shape==='circle',logo:t.shape==='logo',bare:t.surface==='transparent'}]}
+              data-slot={i} style={place(t)} style:--tile-opacity={t.opacity!=null?t.opacity+'%':undefined} style:--tile-surface={t.surface||undefined}>
+              {#if b?.id===STOCKS}
+                <Stocks options={{symbols:legacy,metric:t.width>=400?'both':'change',view:t.width>=400?'grid':'list'}} frame={t} {feed}/>
               {:else if b}
                 {const Icon=$derived(icons[b.icon]||icons.app)}
-                <button class={['pad',{bad:f&&failed(f),feedback:!!f}]} style:--accent={b.color}
-                  data-id={b.id} disabled={!online||lab?.edit} onclick={()=>run(b.id)} aria-label={b.label}>
-                  {#if f&&failed(f)}<CircleAlert/>{:else if f&&f.status!=='running'}<Check/>{:else if f}<X/>{:else if b.picture}<Photo picture={b.picture} full/>{:else}<Icon/>{/if}
-                  {#if (!display.hideLabels&&t.shape!=='logo')||f}<span aria-live="polite">{f?f.message||message[f.status]:b.label}</span>{/if}
+                <button style={spacing(t)} class={['pad',{bad:f&&failed(f),feedback:!!f}]} style:--accent={b.color}
+                  data-id={b.id} disabled={!online||lab?.edit||lab?.widgetEdit} aria-label={b.label}
+                  onpointerdown={e=>{if(e.button===0)animatePress(e.currentTarget,b.pressEffect||pressEffect)}}
+                  onclick={e=>{if(!e.detail)animatePress(e.currentTarget,b.pressEffect||pressEffect);run(b.id)}}>
+                  {#if f&&failed(f)}<CircleAlert style={part(t,'feedback')}/>
+                  {:else if f&&f.status!=='running'}<Check style={part(t,'feedback')}/>
+                  {:else if f}<X style={part(t,'feedback')}/>
+                  {:else if b.glyph&&!b.picture}<svg style={part(t,'icon')} viewBox="0 0 24 24" fill="currentColor"><path d={b.glyph}/></svg>
+                  {:else if b.picture}<Photo style={part(t,'icon')} picture={b.picture} full/>
+                  {:else}<Icon style={part(t,'icon')}/>{/if}
+                  {#if f?.status!=='success'&&((!display.hideLabels&&t.shape!=='logo')||f)}<span style={part(t,f?'feedback':'label')} aria-live="polite">{f?f.message||message[f.status]:b.label}</span>{/if}
                 </button>
-              {:else if !remote}
-                <button class="empty" aria-label={'Add button to slot '+(i+1)} onclick={()=>settings('buttons',i)}><Plus/></button>
+              {:else if !remote&&!lab?.widgetEdit}
+                <button style={part(chrome,'empty')} class="empty"  aria-label={'Add button to slot '+(i+1)} onclick={()=>settings('buttons',i)}><Plus/></button>
               {/if}
-              {#if lab?.edit&&!lab.grid}
+              {#if arranging}
                 <button class="move-zone" aria-label={'Move '+(b?.label||'widget '+(i+1))}
-                  onpointerdown={e=>start(e,i,'move')} onclick={()=>{selected=i;send({type:'select',index:i})}}></button>
-                {#if selected===i&&lab.resize}
+                  onkeydown={e=>{if(e.key==='Delete')send({type:'clearSlot',index:i})}} onpointerdown={e=>start(e,i,'move')} onclick={()=>{selected=i;send({type:'select',index:i})}}></button>
+                {#if selected===i&&lab?.resize&&lab.edit}
                   <button class="grip nw" aria-label="Resize top left" onpointerdown={e=>start(e,i,'nw')}><MoveDiagonal2/></button>
                   <button class="grip se" aria-label="Resize bottom right" onpointerdown={e=>start(e,i,'se')}><MoveDiagonal2/></button>
                 {/if}
               {/if}
             </div>
           {/if}
+        {/each}
+        {#each widgets as w (active+':'+w.id)}
+          {const host=$derived(placement(display,w))}
+          {const bare=$derived(floating(w))}
+          {const builtin=$derived(w.kind==='clock'||w.kind==='spotify')}
+          <WidgetFrame frame={host} edit={arranging} selected={!!lab?.widgetEdit&&lab.widgetId===w.id} passive={!arranging&&(lab?.edit||w.kind==='clock')}
+            remove={()=>send({type:'widget',id:w.id,tab:active,remove:true})} label={title(w,list).toLowerCase()} select={()=>send({type:'widget',id:w.id,tab:active})}
+            commit={frame=>{Object.assign(host,frame);send({type:'widget',id:w.id,tab:active,frame})}}>
+            {#snippet children(frame)}
+              {const skin=$derived(widgetStyle(w))}
+              <div class={['widget-body',{bare,builtin,floating:bare}]}
+                style:--widget-fill={fill(w)} style:--widget-opacity={(widgetStyle(w).opacity??(builtin&&artwork?wallpaper?.tileOpacity:undefined)??100)+'%'}
+                style:--widget-radius={radius(w,display)/20+'em'} style:--widget-gap={builtin&&!bare?display.gap/40+'em':'0px'}
+                style:--scale={builtin?widgetScale(w,frame):1}>
+                {#if w.kind==='stocks'}
+                  <Stocks style={skin} options={w.stocks} {frame} {feed} transparent={bare}/>
+                {:else if w.kind==='news'}
+                  <News widget={w} tab={active} disabled={!online||!!lab?.edit||!!lab?.widgetEdit}
+                    test={!!lab?.test||!deck?.live} saved={!!current?.display?.widgets?.some(i=>i.kind==='news'&&i.id===w.id&&i.topic===w.topic)}/>
+                {:else if w.kind==='clock'}
+                  <Clock options={display} style={skin}/>
+                {:else if w.kind==='spotify'}
+                <section style={spacing(skin)} class="media panel"  aria-label="Spotify">
+                  {#if player?.available&&player.artwork}<img style={part(skin,'cover')} class="cover"  alt="" src={player.artwork}/>{/if}
+                  <div class="song" aria-live="polite">
+                    <strong style={part(skin,'title')} title={player?.title}>{mediaResult&&failed(mediaResult)?mediaResult.message||message[mediaResult.status]:player?.title?songTitle:player?.available?'No track playing':player?.open?'Start playback in Spotify':'Spotify preview'}</strong>
+                    {#if player?.artist}<span style={part(skin,'artist')}>{player.artist}</span>{/if}
+                  </div>
+                  <div class="transport" style:--skip-back={mediaColors?.previous} style:--skip-forward={mediaColors?.next}
+                    style:--play={mediaColors?.play} style:--disc={mediaColors?.disc}>
+                    <button disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} style={part(skin,'previous')} aria-label="Previous track"  onclick={()=>run('media:previous')}><Glyph value={skin.parts?.previous}><SkipBack/></Glyph></button>
+                    <button style={part(skin,'play')} class="primary"  disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} aria-label={playing?'Pause':'Play'} onclick={()=>run('media:toggle')}><Glyph value={skin.parts?.play}>{#if playing}<Pause/>{:else}<Play/>{/if}</Glyph></button>
+                    <button disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} style={part(skin,'next')} aria-label="Next track"  onclick={()=>run('media:next')}><Glyph value={skin.parts?.next}><SkipForward/></Glyph></button>
+                  </div>
+                </section>
+                {:else}
+                  <Device {w} edit={arranging} disabled={!online||!!lab?.edit||!!lab?.widgetEdit} test={!!lab?.test||!deck?.live}/>
+                {/if}
+              </div>
+            {/snippet}
+          </WidgetFrame>
         {/each}
         {#if lab?.edit&&lab.grid&&!display.free}
           <GridLines tracks={display} preview={v=>interim=v?arrange(display.tiles,v):undefined} commit={changeTracks}/>

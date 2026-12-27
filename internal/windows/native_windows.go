@@ -64,6 +64,8 @@ func (Runner) Run(ctx context.Context, a config.Action) error {
 		return err
 	}
 	switch a.Type {
+	case config.StoreApp:
+		return Open(`shell:AppsFolder\` + a.Value)
 	case config.Website, config.File:
 		return Open(a.Value)
 	case config.Executable:

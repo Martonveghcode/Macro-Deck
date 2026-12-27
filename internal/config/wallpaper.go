@@ -14,7 +14,19 @@ type PhotoSource struct {
 	Path string `json:"path,omitempty"`
 }
 
+type Scene struct {
+	At      string     `json:"at"`
+	Name    string     `json:"name"`
+	Color   string     `json:"color"`
+	Options *Wallpaper `json:"options"`
+}
 type Wallpaper struct {
+	Scenes      []Scene      `json:"scenes,omitempty"`
+	Rotation    string       `json:"rotation,omitempty"`
+	Every       int          `json:"every,omitempty"`
+	Fade        *float64     `json:"fade,omitempty"`
+	Zoom        int          `json:"zoom,omitempty"`
+	ZoomSeconds int          `json:"zoomSeconds,omitempty"`
 	Mode        string       `json:"mode"`
 	Dim         int          `json:"dim"`
 	TileOpacity int          `json:"tileOpacity"`
@@ -99,6 +111,10 @@ func (d *Display) Public() *Display {
 	if w.Folder != nil {
 		w.Folder = &PhotoSource{ID: w.Folder.ID}
 	}
+	w.Scenes = slices.Clone(w.Scenes)
+	for i, s := range w.Scenes {
+		w.Scenes[i].Options = (&Display{Wallpaper: s.Options}).Public().Wallpaper
+	}
 	view.Wallpaper = &w
 	return &view
 }
@@ -128,6 +144,19 @@ func palette(colors []string, n int) bool {
 func (w *Wallpaper) validate() error {
 	if w == nil {
 		return nil
+	}
+	if len(w.Scenes) > 24 || !slices.Contains([]string{"", "manual", "daily", "interval"}, w.Rotation) || w.Rotation == "interval" && (w.Every < 1 || w.Every > 86400) || w.Fade != nil && (*w.Fade < 0 || *w.Fade > 30) || w.Zoom < 0 || w.Zoom > 100 || w.ZoomSeconds < 0 || w.ZoomSeconds > 86400 {
+		return errors.New("invalid background transitions")
+	}
+	times := map[string]bool{}
+	for _, s := range w.Scenes {
+		if !validTime(s.At) || !title(s.Name) || !color.MatchString(s.Color) || w.Rotation == "daily" && times[s.At] || s.Options == nil || len(s.Options.Scenes) > 0 {
+			return errors.New("check background names and switch times")
+		}
+		times[s.At] = true
+		if err := s.Options.validate(); err != nil {
+			return err
+		}
 	}
 	if !slices.Contains([]string{"solid", "image", "folder", "rain", "rings", "embers", "stars", "ascii", "heat", "liquid"}, w.Mode) ||
 		w.Dim < 0 || w.Dim > 100 || w.TileOpacity < 0 || w.TileOpacity > 100 ||

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"macrodeck/internal/secret"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -84,17 +85,17 @@ func TestReadOnlyHome(t *testing.T) {
 }
 func TestWindowsCredential(t *testing.T) {
 	raw := []byte("this-is-not-a-token")
-	out, err := protect(raw, "test", true)
+	out, err := secret.Protect(raw, "test", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(out), string(raw)) {
 		t.Fatal("unprotected credential")
 	}
-	if _, err = protect(out, "other", false); err == nil {
+	if _, err = secret.Protect(out, "other", false); err == nil {
 		t.Fatal("origin was not bound")
 	}
-	back, err := protect(out, "test", false)
+	back, err := secret.Protect(out, "test", false)
 	if err != nil || string(back) != string(raw) {
 		t.Fatal(err)
 	}

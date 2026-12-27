@@ -45,6 +45,7 @@ main {
 }
 main.preview { outline: 1px solid var(--control-line) }
 main.artwork { isolation:isolate }
+.tile.customFill:not(.bare,.logo)>.pad:not(.feedback),
 main.artwork .tile:not(.bare,.logo)>.pad:not(.feedback),
 main.artwork .house .device {
   background-color:color-mix(in srgb,var(--tile-surface,var(--pad)) var(--tile-opacity),transparent);
@@ -81,16 +82,19 @@ h1 { font-weight: 600; font-size: 1.16em; letter-spacing: -.025em; margin-left: 
 .tools button svg { width: 1.02em; height: 1.02em }
 .board{position:relative;min-height:0;margin:-.35em}
 .editing .tile.selected{z-index:2}
-.tile.floating{z-index:1}
-.board:not(.editing) .tile.floating,.board.free:not(.editing) .tile:has(.clock){pointer-events:none}
-.tile.floating>.clock{border-radius:0;text-shadow:0 .04em .18em #000a}
+.widget-frame:has(.dormant){display:none}
+.widget-body{height:100%;width:100%;padding:var(--widget-gap);--widget-bg:color-mix(in srgb,var(--widget-fill) var(--widget-opacity),transparent);--widget-edge:color-mix(in srgb,var(--line) var(--widget-opacity),transparent)}
+.widget-body.bare{--widget-bg:transparent;--widget-edge:transparent}
+.widget-body>.panel{background:var(--widget-bg);border-color:var(--widget-edge);border-radius:var(--widget-radius);width:100%;height:100%;overflow:hidden}
+.widget-body.bare>.panel{border:0;border-radius:0}
+.widget-body.builtin>.panel{font-size:calc(1em * var(--scale));border-radius:calc(var(--widget-radius) / var(--scale))}
+.widget-body.bare.builtin>.panel{border-radius:0}
+.song span{font-size:.87em;color:var(--secondary);margin-top:.18em}
 .tile{position:absolute;padding:var(--pad-gap);display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
 .tile>:is(.panel,.pad,.empty){width:100%;height:100%;font-size:calc(1em * var(--scale));overflow:hidden;border-radius:var(--curve);min-width:0;min-height:0}
 .tile.circular{container-type:size}
 .tile.circular>:is(.panel,.pad,.empty){width:min(100cqw,100cqh);height:min(100cqw,100cqh);border-radius:50%}
 .tile.circular .pad span{max-width:74%}
-.tile.circular .media{padding:2em 1.55em;align-items:center}
-.tile.circular .song{width:90%}
 .tile.hidden{opacity:.42}
 .move-zone{position:absolute;inset:var(--pad-gap);cursor:grab;touch-action:none;border-radius:.3em}
 .selected .move-zone{outline:2px solid var(--highlight);background:var(--selection)}
@@ -118,9 +122,9 @@ h1 { font-weight: 600; font-size: 1.16em; letter-spacing: -.025em; margin-left: 
   .tile:not(.bare,.logo)>.pad:enabled:not(.feedback):hover {
     background:color-mix(in srgb,var(--tile-surface,var(--pad)),white 6%);border-color:#656c76
   }
-  .tile:is(.logo,.bare)>.pad:enabled:hover:not(:active) { transform:scale(1.035) }
+  .tile:is(.logo,.bare)>.pad:enabled:hover { transform:scale(1.035) }
 }
-.pad:active:not(:disabled), .transport button:active:not(:disabled) { transform: scale(.964) }
+.transport button:active:not(:disabled) { transform: scale(.964) }
 .pad.feedback { background: #23863626; border-color: var(--success) }
 .pad.feedback svg { color: var(--success) }
 .pad.bad { background: #f8514926; border-color: var(--danger) }
@@ -131,14 +135,17 @@ h1 { font-weight: 600; font-size: 1.16em; letter-spacing: -.025em; margin-left: 
 .song { width:100%; display:grid; text-align:center; justify-items:center; grid-template-columns:minmax(0,1fr) }
 .song strong { font-size:1.18em; font-weight:700; letter-spacing:-.03em;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.38 }
 .bare .song { text-shadow:0 .06em .24em #000a }
-.media .transport button.primary:enabled { color:#090e13;background:#f8fafc }
+.media .transport button:first-child { color:var(--skip-back,var(--text)) }
+.media .transport button:last-child { color:var(--skip-forward,var(--text)) }
+.media .transport button.primary { color:var(--play,#090e13);background:var(--disc,#f8fafc) }
+.media .transport button:disabled { opacity:.42 }
 .media .transport {flex:none}
 .transport { justify-content: center; gap: 1.35em; padding-bottom: .2em }
 .transport button { width: 3em; height: 3em; border-radius: 50%; color: var(--text) }
 .transport svg { fill: currentColor; width: 1.38em; height: 1.38em }
-.transport button:disabled { color: #656c76 }
+
 .transport button.primary { color: var(--inset); background: var(--highlight); width: 3.25em; height: 3.25em }
-.transport button.primary:disabled { background: var(--control); color: var(--muted) }
+
 .tile.bare>:is(.panel,.pad),.tile.logo>.pad { background:transparent;border-color:transparent }
 .tile.logo>.pad { --button-icon:5.25em;--rim:var(--tile-surface,var(--pad)) }
 .tile.logo>.pad:not(.feedback)>:is(.photo,svg) {

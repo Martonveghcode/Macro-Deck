@@ -69,7 +69,10 @@ func newRemoteDeck(s *Server, ed *Editor, web fs.FS, port int) *remoteDeck {
 	mux.HandleFunc("POST /api/login", d.login)
 	mux.HandleFunc("POST /api/logout", d.logout)
 	mux.HandleFunc("GET /api/events", s.stream)
+	ed.deviceRoutes(mux, true)
 	mux.HandleFunc("GET /api/markets", ed.marketData)
+	mux.HandleFunc("POST /api/news/{tab}/{id}", ed.brief)
+	mux.HandleFunc("POST /api/markets", ed.marketData)
 	mux.HandleFunc("POST /api/run/{id}", ed.assigned(s.start))
 	mux.HandleFunc("DELETE /api/run/{id}/{run}", ed.assigned(s.cancel))
 	mux.HandleFunc("GET /api/background/{id}/{index}", ed.background)
@@ -226,7 +229,7 @@ func (d *remoteDeck) guard(network netip.Prefix) http.Handler {
 			return
 		}
 		login := r.URL.Path == "/api/login" && r.Method == "POST"
-		if login || (r.Method == "PUT" && r.URL.Path == "/api/home/action") {
+		if login || (r.Method == "POST" && r.URL.Path == "/api/markets") || (r.Method == "PUT" && r.URL.Path == "/api/home/action") {
 			if r.Header.Get("Content-Type") != "application/json" {
 				http.Error(w, "JSON required", 415)
 				return

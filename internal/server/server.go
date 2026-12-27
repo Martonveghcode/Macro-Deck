@@ -114,7 +114,8 @@ func originGuard(host string, next http.Handler) http.Handler {
 func (s *Server) guard(next http.Handler) http.Handler {
 	return originGuard(s.host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.requests.Add(1)
-		edit := r.Method == "PUT" && (r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action" || r.URL.Path == "/api/remote")
+		edit := r.Method == "PUT" && (r.URL.Path == "/api/calendar" || r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action" || r.URL.Path == "/api/remote")
+		edit = edit || (r.Method == "POST" && (r.URL.Path == "/api/markets" || r.URL.Path == "/api/markets/search"))
 		if !edit && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
 			http.Error(w, "no body allowed", 413)
 			return

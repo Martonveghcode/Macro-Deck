@@ -46,6 +46,21 @@ func (p *Player) Done() <-chan struct{} { return p.done }
 // All objects are acquired, consumed and released on the same MTA thread.
 func (p *Player) Run(ctx context.Context, publish func(state.Media)) error {
 	defer close(p.done)
+	for {
+		err := p.monitor(ctx, publish)
+		if ctx.Err() != nil {
+			return nil
+		}
+		slog.Warn("Restarting Windows media monitor", "error", err)
+		publish(windowMedia())
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+func (p *Player) monitor(ctx context.Context, publish func(state.Media)) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hr, _, _ := roInit.Call(1)
@@ -63,10 +78,11 @@ func (p *Player) Run(ctx context.Context, publish func(state.Media)) error {
 	sessions := make(chan struct{}, 1)
 	changed := make(chan struct{}, 1)
 	remove, err := manager.subscribe(10, sessionsChanged, sessions)
-	if err != nil {
-		return err
+	if err == nil {
+		defer remove()
+	} else {
+		slog.Warn("Polling media sessions", "error", err)
 	}
-	defer remove()
 	var current *object
 	var detach func()
 	clear := func() {
@@ -80,12 +96,16 @@ func (p *Player) Run(ctx context.Context, publish func(state.Media)) error {
 	defer clear()
 	var previous state.Media
 	refresh := func() {
-		if current == nil {
-			previous = state.Media{}
-			publish(state.Media{})
-			return
+		m := windowMedia()
+		if m.Open && current != nil {
+			track := read(ctx, current, previous)
+			if track.Playback != "closed" {
+				if track.Title == "" {
+					track.Title, track.Artist = m.Title, m.Artist
+				}
+				m = track
+			}
 		}
-		m := read(ctx, current, previous)
 		previous = m
 		publish(m)
 	}
@@ -99,21 +119,40 @@ func (p *Player) Run(ctx context.Context, publish func(state.Media)) error {
 			detach, err = listen(current, changed)
 			if err != nil {
 				slog.Warn("binding media events", "error", err)
-				clear()
 			}
 		}
 		refresh()
 	}
 	update()
+	// Windows can miss events after startup, sleep, or a Spotify restart.
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	checks := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-tick.C:
+			checks++
+			if !previous.Open || !previous.Available || checks%5 == 0 {
+				if previous.Open || windowMedia().Open {
+					update()
+				}
+			} else {
+				refresh()
+			}
 		case <-sessions:
 			update()
 		case <-changed:
 			refresh()
 		case cmd := <-p.commands:
+			if !windowMedia().Open {
+				cmd.reply <- ErrUnavailable
+				continue
+			}
+			if current == nil {
+				update()
+			}
 			cmd.reply <- control(cmd.ctx, current, cmd.name)
 		}
 	}
@@ -132,17 +171,36 @@ func find(manager *object) (*object, error) {
 	if err = list.call(7, uintptr(unsafe.Pointer(&n))); err != nil {
 		return nil, err
 	}
+	// A recently closed instance may coexist with a new session.
+	var best *object
+	rank := 0
 	for i := uint32(0); i < n; i++ {
 		var item *object
 		if err = list.call(6, uintptr(i), uintptr(unsafe.Pointer(&item))); err != nil {
 			continue
 		}
 		if isSpotify(item.str(6)) {
-			return item, nil
+			score := 1
+			switch playback(item) {
+			case "closed":
+				score = 0
+			case "paused":
+				score = 2
+			case "playing":
+				score = 3
+			}
+			if score > rank {
+				best.release()
+				best, rank = item, score
+				if score == 3 {
+					break
+				}
+				continue
+			}
 		}
 		item.release()
 	}
-	return nil, nil
+	return best, nil
 }
 func listen(s *object, ch chan struct{}) (func(), error) {
 	playback, err := s.subscribe(27, playbackChanged, ch)
@@ -156,18 +214,24 @@ func listen(s *object, ch chan struct{}) (func(), error) {
 	}
 	return func() { metadata(); playback() }, nil
 }
-func read(parent context.Context, s *object, previous state.Media) state.Media {
-	m := state.Media{Available: true, Playback: "unknown"}
+func playback(s *object) string {
 	if info, err := s.get(9); err == nil {
+		defer info.release()
 		var status uint32
 		if info.call(7, uintptr(unsafe.Pointer(&status))) == nil && status <= 5 {
-			m.Playback = [...]string{"closed", "opened", "changing", "stopped", "playing", "paused"}[status]
+			return [...]string{"closed", "opened", "changing", "stopped", "playing", "paused"}[status]
 		}
-		info.release()
 	}
+	return "unknown"
+}
+func read(parent context.Context, s *object, previous state.Media) state.Media {
+	m := state.Media{Open: true, Available: true, Playback: playback(s)}
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	props, err := await[*object](ctx, s, 7, propertiesReady)
+	if err != nil && previous.Available {
+		m.Title, m.Artist, m.Artwork = previous.Title, previous.Artist, previous.Artwork
+	}
 	if err == nil && props != nil {
 		m.Title = props.str(6)
 		m.Artist = props.str(9)

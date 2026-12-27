@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import type {ClockOptions} from './model'
+  import {part,spacing} from './design'
+  import type {PanelStyle,ClockOptions} from './model'
   const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', month: 'long', day: 'numeric' })
-  let {options}:{options:ClockOptions}=$props()
+  let {options,style:s}:{options:ClockOptions,style:PanelStyle}=$props()
   let now = $state(new Date())
   const face=$derived(options.clockStyle||'classic')
   const hours=$derived(options.twelveHour?(now.getHours()%12||12):now.getHours())
@@ -22,9 +23,9 @@
   })
 </script>
 
-<section class={['clock','panel',face]} aria-label="Local time"
+<section class={['clock','panel',face]} aria-label="Local time" style={spacing(s)}
   style:color={options.clockColor||undefined} style:--hand={options.clockAccent||'var(--highlight)'}>
-  {#if !options.hideDial}<svg class="dial" viewBox="0 0 200 200" aria-hidden="true">
+  {#if !options.hideDial}<svg style={part(s,'dial')} class="dial"  viewBox="0 0 200 200" aria-hidden="true">
     {#each Array(face==='minimal'?12:60) as _, n}
       {const i=$derived(face==='minimal'?n*5:n)}
       <line transform={'rotate(' + i * 6 + ' 100 100)'} x1="100" y1="6" x2="100"
@@ -38,11 +39,11 @@
     <circle cx="100" cy="100" r="7" fill="var(--hand)"/>
     <circle cx="100" cy="100" r="2.7" fill="var(--panel)"/>
   </svg>{/if}
-  <time aria-label={label} datetime={digits(now.getHours())+':'+digits(now.getMinutes())}>
-    <span>{digits(hours)}</span>{#if face!=='stacked'}<span class="colon">:</span>{/if}<span class="minutes">{digits(now.getMinutes())}</span>
+  {#if !options.hideTime}<time style={part(s,'time')} aria-label={label} datetime={digits(now.getHours())+':'+digits(now.getMinutes())}>
+    <span>{digits(hours)}</span>{#if face!=='stacked'}<span class="colon">:</span>{/if}<span style={part(s,'minutes')} class="minutes">{digits(now.getMinutes())}</span>
     {#if period}<small>{period}</small>{/if}
-  </time>
-  {#if !options.hideDate}<div class="date">{date.format(now)}</div>{/if}
+  </time>{/if}
+  {#if !options.hideDate}<div style={part(s,'date')} class="date">{date.format(now)}</div>{/if}
 </section>
 
 <style>

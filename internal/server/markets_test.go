@@ -1,9 +1,11 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -36,8 +38,51 @@ func TestMarketRefresh(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatal("duplicate refresh")
 	}
-	cache.last.Next = 0
+	cache.values["^GSPC"] = cachedQuote{quote: cache.values["^GSPC"].quote}
 	if q := cache.load(m).Quotes[0]; !q.Stale || q.Price != 105 {
 		t.Fatal(q)
+	}
+}
+func TestLocalSearch(t *testing.T) {
+	ed := Editor{}
+	ed.markets.client = &http.Client{Transport: marketTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "query1.finance.yahoo.com" || req.URL.Query().Get("q") != "S&P 500" || req.URL.Query().Get("newsCount") != "0" {
+			t.Error("wrong Yahoo query")
+		}
+		w := httptest.NewRecorder()
+		fmt.Fprint(w, `{"quotes":[{"symbol":"^GSPC","shortname":"S&P 500","exchDisp":"SNP","quoteType":"INDEX"},{"symbol":"^GSPC"},{"symbol":"../x"}]}`)
+		return w.Result(), nil
+	})}
+	mux := http.NewServeMux()
+	ed.routes(mux)
+	r := httptest.NewRequest("POST", "/api/markets/search", strings.NewReader(`{"query":"S&P 500"}`))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	var matches []tickerMatch
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &matches) != nil || len(matches) != 1 || matches[0].Symbol != "^GSPC" || matches[0].Exchange != "SNP" {
+		t.Fatal("unexpected search response", w.Body)
+	}
+}
+
+func TestVisibleMarketRequests(t *testing.T) {
+	ed := Editor{}
+	ed.deck.Display = &config.Display{Widgets: []config.Widget{{Kind: "stocks", Stocks: &config.StockOptions{Symbols: []string{"A", "B", "C"}}}}}
+	var calls atomic.Int32
+	ed.markets.client = &http.Client{Transport: marketTransport(func(req *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		w := httptest.NewRecorder()
+		fmt.Fprint(w, `{"chart":{"result":[{"meta":{"regularMarketPrice":123,"regularMarketTime":345604}}]}}`)
+		return w.Result(), nil
+	})}
+	for _, body := range []string{`{"symbols":["A","D","B","A"]}`, `{"symbols":["B","C"]}`} {
+		w := httptest.NewRecorder()
+		ed.marketData(w, httptest.NewRequest("POST", "/api/markets", strings.NewReader(body)))
+		var data marketSnapshot
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Quotes) != 2 || data.Quotes[1].Price != 123 {
+			t.Fatal("bad quote subset", w.Body)
+		}
+	}
+	if calls.Load() != 3 {
+		t.Fatal("unexpected requests", calls.Load())
 	}
 }

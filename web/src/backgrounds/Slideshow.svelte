@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {fade} from 'svelte/transition'
   import {backgroundImage} from '../api'
   import type {Wallpaper} from './options'
   let {options,preview=false}:{options:Wallpaper,preview?:boolean}=$props()
@@ -56,10 +57,17 @@
   })
 </script>
 
-{#if current}<img src={current} alt="" style:object-fit={options.fit}/>{/if}
+{#if current}
+  {#key current}
+    <img transition:fade={{duration:Math.min(options.fade??0,options.interval)*1000}} src={current} alt="" style:object-fit={options.fit}
+      class={{zoom:!!options.zoom}} style:--zoom={1+(options.zoom||0)/100} style:animation-duration={(options.zoomSeconds||60)+'s'}/>
+  {/key}
+{/if}
 {#if preview&&message}<span>{message}</span>{/if}
 
 <style>
+  @media(prefers-reduced-motion:no-preference){.zoom{animation:drift linear both}}
+  @keyframes drift{from{transform:scale(1)}to{transform:scale(var(--zoom))}}
   img,span{position:absolute;inset:0;width:100%;height:100%}
   span{display:grid;place-items:center;background:var(--inset);padding:16px;font-size:13px;color:var(--secondary)}
 </style>

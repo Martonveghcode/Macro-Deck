@@ -10,6 +10,7 @@ import (
 )
 
 type Media struct {
+	Open      bool   `json:"open"`
 	Available bool   `json:"available"`
 	Title     string `json:"title"`
 	Artist    string `json:"artist"`
@@ -23,17 +24,18 @@ type Result struct {
 	Message string `json:"message,omitempty"`
 }
 type Snapshot struct {
-	Tabs       []config.PublicTab     `json:"tabs,omitempty"`
-	Markets    *config.MarketSettings `json:"markets,omitempty"`
-	Profile    string                 `json:"profile"`
-	Live       bool                   `json:"live"`
-	Slots      []*config.Button       `json:"slots"`
-	Media      Media                  `json:"media"`
-	Results    map[string]Result      `json:"results"`
-	Display    *config.Display        `json:"display,omitempty"`
-	Home       *config.Home           `json:"home,omitempty"`
-	Connection home.View              `json:"connection"`
-	Revision   uint64                 `json:"revision"`
+	PressEffect string                 `json:"pressEffect,omitempty"`
+	Tabs        []config.PublicTab     `json:"tabs,omitempty"`
+	Markets     *config.MarketSettings `json:"markets,omitempty"`
+	Profile     string                 `json:"profile"`
+	Live        bool                   `json:"live"`
+	Slots       []*config.Button       `json:"slots"`
+	Media       Media                  `json:"media"`
+	Results     map[string]Result      `json:"results"`
+	Display     *config.Display        `json:"display,omitempty"`
+	Home        *config.Home           `json:"home,omitempty"`
+	Connection  home.View              `json:"connection"`
+	Revision    uint64                 `json:"revision"`
 }
 type Event struct {
 	Seq  uint64 `json:"seq"`
@@ -48,12 +50,12 @@ type Store struct {
 }
 
 func New(d config.Deck) *Store {
-	return &Store{now: Snapshot{Profile: d.Profile, Tabs: d.PublicTabs(), Markets: d.Markets, Live: d.Live, Slots: d.Layout(), Display: d.Display.Public(), Home: d.Home, Revision: 1, Results: map[string]Result{}}, subs: map[chan []byte]struct{}{}}
+	return &Store{now: Snapshot{Profile: d.Profile, PressEffect: d.PressEffect, Tabs: d.PublicTabs(), Markets: d.Markets, Live: d.Live, Slots: d.Layout(), Display: d.Display.Public(), Home: d.Home, Revision: 1, Results: map[string]Result{}}, subs: map[chan []byte]struct{}{}}
 }
 func (s *Store) Settings(d config.Deck, revision uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.now = Snapshot{Profile: d.Profile, Tabs: d.PublicTabs(), Markets: d.Markets, Live: d.Live, Slots: d.Layout(), Display: d.Display.Public(), Home: d.Home, Revision: revision, Connection: s.now.Connection, Media: s.now.Media, Results: map[string]Result{}}
+	s.now = Snapshot{Profile: d.Profile, PressEffect: d.PressEffect, Tabs: d.PublicTabs(), Markets: d.Markets, Live: d.Live, Slots: d.Layout(), Display: d.Display.Public(), Home: d.Home, Revision: revision, Connection: s.now.Connection, Media: s.now.Media, Results: map[string]Result{}}
 	s.publish("snapshot", s.now)
 }
 func (s *Store) Home(v home.View) {

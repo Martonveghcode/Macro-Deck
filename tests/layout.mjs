@@ -1,3 +1,4 @@
+import { testWidgets } from './widgets.mjs'
 import { testGrid } from './grid.mjs'
 import { testTabs } from './tabs.mjs'
 import { testStudio } from './studio.mjs'
@@ -66,9 +67,7 @@ try {
     assert.equal(layout.clipped.length,0); assert(layout.padH>75)
     rows.push([width,height,layout.padW,layout.padH,layout.aspect,layout.rows,layout.cols,layout.clipped.length])
   }
-  if(await page.getByText('No active session').count()){
-    assert.equal(await page.locator('.transport button:disabled').count(),3)
-  }
+  assert.equal(await page.getByText('No active session').count(),0)
   const pad=page.locator('.pad').first()
   await pad.tap()
   await page.getByText('Dry run ✓').waitFor()
@@ -121,7 +120,8 @@ try {
   // An isolated browser fixture exercises the UI without controlling Spotify.
   const media=await ctx.newPage()
   media.setDefaultTimeout(4000)
-  await media.addInitScript(()=>{
+  const testDisplay=await page.evaluate(async()=>{const r=await fetch('/api/settings',{headers:{Authorization:'Bearer '+sessionStorage.getItem('deck.key')}});return (await r.json()).deck.display})
+  await media.addInitScript(display=>{
     const original=window.fetch
     window.fetch=async (url,options)=>{
       if(url!=='/api/events') return original(url,options)
@@ -131,16 +131,24 @@ try {
           const devices=['Desk lamp','Desk lights','Closet lights'].map((name,i)=>({
             id:'light.mock_'+i,name,state:i===1?'on':'off',brightness:i===1?150:0,dimmable:i!==2,color:!i
           }))
-          send(0,'snapshot',{profile:'Fixture',live:false,slots:Array(16).fill(null),results:{},media:{available:false},
+          display.mediaFallback='brief'
+          display.widgets=[{kind:'news',id:'brief',frame:{x:0,y:0,width:300,height:180},topic:'Astronomy'}]
+          send(0,'snapshot',{display,profile:'Fixture',live:true,slots:[{label:'Example',id:'example',icon:'app'},...Array(15).fill(null)],results:{},media:{open:false,available:false},
             home:{enabled:true,hidden:[],order:[],presets:[]},connection:{status:'connected',devices}})
           let seq=0
           const sample=document.createElement('canvas').toDataURL()
-          window.emitPlayback=playback=>send(++seq,'media',{available:true,playback,title:'Test track',artist:'Test artist',artwork:sample})
+          window.emitPlayback=playback=>send(++seq,'media',{open:playback!=='closed',available:true,playback,title:'Test track',artist:'Test artist',artwork:sample})
           window.emitResult=(id,status)=>send(++seq,'result',{run:1,id,status})
         }
       })
       return new Response(body,{headers:{'Content-Type':'text/event-stream'}})
     }
+  },testDisplay)
+  let searches=0
+  await media.route('**/api/news/0/brief',route=>{
+    searches++
+    assert.equal(route.request().postData(),null)
+    return route.fulfill({json:{headline:'Sample update',summary:'A test brief.',source:'https://example.org/article'}})
   })
   const controls=[]
   await media.route('**/api/run/*',route=>{
@@ -148,11 +156,22 @@ try {
     return route.fulfill({status:202,json:{run:controls.length}})
   })
   await media.goto(link,{waitUntil:'domcontentloaded'})
-  await media.getByText('No active session').waitFor()
+  await media.locator('.clock').waitFor()
+  assert.equal(await media.locator('.media').count(),0)
+  await media.evaluate(()=>window.emitResult('example','success'))
+  await media.locator('.pad.feedback svg').waitFor()
+  assert.equal(await media.locator('.pad.feedback').innerText(),'')
+  assert.equal(searches,0)
+  await media.getByRole('button',{name:'Search news for Astronomy'}).tap()
+  await media.getByText('Sample update').waitFor()
+  assert.equal(searches,1)
+  const replacement=await media.locator('.widget-frame:has(.news)').boundingBox()
   await media.evaluate(()=>window.emitPlayback('playing'))
   await media.getByText('Test track').waitFor()
   await media.locator('.media img').evaluate(img=>img.decode())
-  assert.equal(await media.locator('.media .source,.media .song span').count(),0)
+  assert.equal(await media.locator('.news').count(),0)
+  assert.deepEqual(await media.locator('.widget-frame:has(.media)').boundingBox(),replacement)
+  await media.getByText('Test artist').waitFor()
   for(const name of ['Previous track','Pause','Next track']){
     const completed=media.waitForResponse(r=>r.status()===202)
     await media.getByRole('button',{name,exact:true}).tap()
@@ -161,6 +180,10 @@ try {
   await media.evaluate(()=>window.emitPlayback('paused'))
   await media.getByRole('button',{name:'Play',exact:true}).waitFor()
   assert.deepEqual(controls,['/api/run/media:previous','/api/run/media:toggle','/api/run/media:next'])
+  await media.evaluate(()=>window.emitPlayback('closed'))
+  await media.getByText('Sample update').waitFor()
+  assert.equal(await media.locator('.media').count(),0)
+  assert.equal(searches,1)
   const lights=[]
   await media.route('**/api/home/action',route=>{
     lights.push(route.request().postDataJSON().command)
@@ -198,6 +221,7 @@ try {
   await testStudio(ctx,link,path)
   await testGrid(ctx,link,path)
   await testTabs(ctx,link,path)
+  await testWidgets(ctx,link,path)
   await writeFile('reports/viewports-v2.csv','width,height,pad_width,pad_height,ratio,rows,columns,clipped\n'+rows.map(a=>a.join(',')).join('\n')+'\n')
   console.log('Passed touch success and failure, SSE reset and reconnect, calibration, layout and idle stream checks in Chromium',browser.version())
 } finally {

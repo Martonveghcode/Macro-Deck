@@ -1,8 +1,9 @@
 <script lang="ts">
   import {Link2,Unlink} from '@lucide/svelte'
   import {api} from './api'
-  import {type HomeOptions,type Connection} from './model'
-  let {home=$bindable(),connection,server}:{home:HomeOptions,connection:Connection,server:string}=$props()
+  import Parts from './Parts.svelte'
+  import {type PanelStyle,type HomeOptions,type Connection} from './model'
+  let {home=$bindable(),connection,server,chrome}:{chrome?:PanelStyle,home:HomeOptions,connection:Connection,server:string}=$props()
   let token=$state(''),pair=$state(false),busy=$state(false),notice=$state('')
   const status=$derived(connection?.status||'unpaired')
   async function connect(remove=false){
@@ -31,4 +32,5 @@
     <button class="primary" disabled={!token||busy} onclick={()=>connect()}>Verify and connect</button>
   {/if}
   {#if notice}<p role="status">{notice}</p>{/if}
+  {#if chrome}<Parts kind="house" style={chrome}/>{/if}
 </section>

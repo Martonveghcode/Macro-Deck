@@ -22,6 +22,7 @@ type Kind string
 const DefaultPort = 8768
 
 const (
+	StoreApp   Kind = "store-app"
 	Website    Kind = "website"
 	Executable Kind = "executable"
 	File       Kind = "file"
@@ -34,30 +35,33 @@ type Action struct {
 	Value string `json:"value"`
 }
 type Button struct {
-	Picture *Picture `json:"picture,omitempty"`
-	ID      string   `json:"id"`
-	Label   string   `json:"label"`
-	Icon    string   `json:"icon"`
-	Color   string   `json:"color"`
+	Glyph       string   `json:"glyph,omitempty"`
+	PressEffect string   `json:"pressEffect,omitempty"`
+	Picture     *Picture `json:"picture,omitempty"`
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Icon        string   `json:"icon"`
+	Color       string   `json:"color"`
 }
 type Macro struct {
 	Button
 	Action Action `json:"action"`
 }
 type Deck struct {
-	Tabs    []Tab             `json:"tabs,omitempty"`
-	Markets *MarketSettings   `json:"markets,omitempty"`
-	Images  map[string]string `json:"images,omitempty"`
-	Version int               `json:"version"`
-	Port    int               `json:"port"`
-	Live    bool              `json:"live"`
-	Timeout int               `json:"timeoutMs"`
-	Workers int               `json:"workers"`
-	Profile string            `json:"profile"`
-	Macros  []Macro           `json:"macros"`
-	Slots   []string          `json:"slots"`
-	Display *Display          `json:"display,omitempty"`
-	Home    *Home             `json:"home,omitempty"`
+	PressEffect string            `json:"pressEffect,omitempty"`
+	Tabs        []Tab             `json:"tabs,omitempty"`
+	Markets     *MarketSettings   `json:"markets,omitempty"`
+	Images      map[string]string `json:"images,omitempty"`
+	Version     int               `json:"version"`
+	Port        int               `json:"port"`
+	Live        bool              `json:"live"`
+	Timeout     int               `json:"timeoutMs"`
+	Workers     int               `json:"workers"`
+	Profile     string            `json:"profile"`
+	Macros      []Macro           `json:"macros"`
+	Slots       []string          `json:"slots"`
+	Display     *Display          `json:"display,omitempty"`
+	Home        *Home             `json:"home,omitempty"`
 }
 
 var validID = regexp.MustCompile("^[a-z][a-z0-9-]{0,39}$")
@@ -72,6 +76,10 @@ func (a Action) Validate() error {
 	switch a.Type {
 	case HomeAction:
 		return ValidateCommand(v, true)
+	case StoreApp:
+		if v != "OpenAI.Codex_2p2nqsd0c76g0!App" && v != "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" {
+			return errors.New("unknown Store app")
+		}
 	case Text:
 	case Website:
 		u, err := url.ParseRequestURI(v)
@@ -89,18 +97,24 @@ func (a Action) Validate() error {
 }
 
 func (d Deck) Validate() error {
+	if err := d.switches(); err != nil {
+		return err
+	}
 	if err := d.validateImages(); err != nil {
 		return err
 	}
 	if err := d.validateOptions(); err != nil {
 		return err
 	}
+	if !validEffect(d.PressEffect) {
+		return errors.New("invalid shortcut animation")
+	}
 	if d.Version != 1 || d.Port < 1024 || d.Port > 65535 || d.Workers < 1 || d.Workers > 8 || d.Timeout < 100 || d.Timeout > 30000 || len(d.Macros) > 128 || !title(d.Profile) {
 		return errors.New("check version, port, workers, timeoutMs, profile and slot count")
 	}
 	ids := make(map[string]bool)
 	for i, m := range d.Macros {
-		if !validID.MatchString(m.ID) || ids[m.ID] || !title(m.Label) || !icons[m.Icon] || !color.MatchString(m.Color) {
+		if !(Part{Glyph: m.Glyph}).valid() || !validEffect(m.PressEffect) || !validID.MatchString(m.ID) || ids[m.ID] || !title(m.Label) || !icons[m.Icon] || !color.MatchString(m.Color) {
 			return fmt.Errorf("macro %d has invalid presentation or duplicate ID", i+1)
 		}
 		if err := m.Action.Validate(); err != nil {

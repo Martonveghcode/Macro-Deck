@@ -35,12 +35,23 @@ func main() {
 }
 func run() error {
 	path := flag.String("config", "", "path to trusted local deck JSON")
-	open := flag.Bool("open", true, "open paired browser tab")
+	tray := flag.Bool("tray", true, "show system tray menu")
+	open := flag.Bool("open", false, "open paired browser tab")
 	dev := flag.Bool("dev", false, "serve web/dist from disk in dry run")
 	stdio := flag.Bool("stdio", false, "accept stats and stop on standard input")
 	flag.Parse()
 	root := filepath.Join(os.Getenv("LOCALAPPDATA"), "MacroDeck")
 	custom := *path != ""
+	useTray := *tray && !*stdio && !*dev
+	var event windows.Handle
+	if useTray && !custom {
+		h, existing, err := instance()
+		if err != nil || existing {
+			return err
+		}
+		event = h
+		defer windows.CloseHandle(h)
+	}
 	if !custom {
 		*path = filepath.Join(root, "deck.local.json")
 	}
@@ -118,20 +129,37 @@ func run() error {
 			stop()
 		}()
 	}
-	if *open {
+	if *open || *dev {
 		go func() {
 			if err := native.Open(srv.URL()); err != nil {
 				slog.Warn("open the console link manually", "error", err)
 			}
 		}()
 	}
-	select {
-	case <-ctx.Done():
-	case err = <-serveErr:
+	if useTray {
+		var serveFailure error
+		finished := make(chan struct{})
+		go func() {
+			defer close(finished)
+			select {
+			case <-ctx.Done():
+			case serveFailure = <-serveErr:
+				stop()
+			}
+		}()
+		runTray(ctx, stop, srv.URL(), filepath.Dir(*path), event)
 		stop()
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
+		<-finished
+		err = serveFailure
+	} else {
+		select {
+		case <-ctx.Done():
+		case err = <-serveErr:
+			stop()
 		}
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
 	}
 	grace, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()

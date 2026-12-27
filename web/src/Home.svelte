@@ -1,9 +1,12 @@
 <script lang="ts">
+  import {part} from './design'
+  import type {PanelStyle} from './model'
+  import Glyph from './Glyph.svelte'
   import {onDestroy} from 'svelte'
   import {LampDesk,Sunset,Power,Lightbulb,Blinds,ArrowUp,ArrowDown,Square,Sparkles,CloudOff,Sun,Palette} from '@lucide/svelte'
   import {friendly,ordered,type HomeOptions,type Connection} from './model'
   import type {Result} from './api'
-  let {options,connection,feedback,online,run}:{
+  let {options,connection,feedback,online,run,chrome}:{chrome?:PanelStyle,
     options:HomeOptions,connection?:Connection,feedback:Record<string,Result>,online:boolean,
     run:(id:string,cmd:string)=>void
   }=$props()
@@ -48,7 +51,7 @@
 </script>
 <div class="house">
   <div class="section-title">
-    <h2>Shortcuts</h2>
+    <h2 style={part(chrome,'heading')}>Shortcuts</h2>
   </div>
   {#if disabled}
     <div class="notice" role="status"><CloudOff/>{status==='connecting'?'Connecting to your home…':'Home controls are offline.'}</div>
@@ -57,61 +60,61 @@
     {#each options.presets as p,i}
       {const Icon=symbols[i]}
       {const original=$derived(p.original&&p.steps[0]===p.original&&p.steps.length===1)}
-      <button class="device preset" disabled={disabled||!p.steps.length||result('preset/'+i)?.status==='running'} onclick={()=>run('home:preset/'+i,'preset/'+i)}>
-        <span class="glyph"><Icon/></span>
-        <span><strong>{p.name}</strong><small>{subtitle('preset/'+i,original?p.description||'1 action':!p.steps.length?'Unassigned':p.steps.length===1?'1 action':p.steps.length+' actions')}</small></span>
+      <button style={part(chrome,'device')} class="device preset" disabled={disabled||!p.steps.length||result('preset/'+i)?.status==='running'} onclick={()=>run('home:preset/'+i,'preset/'+i)}>
+        <span style={part(chrome,'icon')} class="glyph"><Glyph value={chrome?.parts?.icon}><Icon/></Glyph></span>
+        <span><strong style={part(chrome,'name')}>{p.name}</strong><small style={part(chrome,'detail')}>{subtitle('preset/'+i,original?p.description||'1 action':!p.steps.length?'Unassigned':p.steps.length===1?'1 action':p.steps.length+' actions')}</small></span>
       </button>
     {/each}
   </section>
   {#if lights.length}
-    <div class="section-title"><h2>Lights</h2></div>
+    <div class="section-title"><h2 style={part(chrome,'heading')}>Lights</h2></div>
     <section class="cards" aria-label="Lights">
       {#each lights as d (d.id)}
         {const name=$derived(friendly(d,options))}
         {const level=$derived(adjustments[d.id]??Math.round((d.brightness??0)*100/255))}
-        <div class="device">
+        <div style={part(chrome,'device')} class="device">
           {const on=$derived(pending[d.id]??(d.state==='on'))}
           <div class={['power',{on}]}>
-            <Lightbulb/><strong>{name}</strong>
-            <button class="light-power" disabled={disabled||result(d.id)?.status==='running'}
+            <span style={part(chrome,'icon')}><Glyph value={chrome?.parts?.icon}><Lightbulb/></Glyph></span><strong style={part(chrome,'name')}>{name}</strong>
+            <button style={part(chrome,'controls')} class="light-power"  disabled={disabled||result(d.id)?.status==='running'}
               aria-label={'Toggle '+name} aria-pressed={on} onclick={()=>toggle(d.id,on)}>
               <Power/>{on?'On':'Off'}
             </button>
           </div>
           {#if d.dimmable}
-            <div class="value"><small>{subtitle(d.id,'Brightness')}</small><small>{level}%</small></div>
+            <div class="value"><small style={part(chrome,'detail')}>{subtitle(d.id,'Brightness')}</small><small style={part(chrome,'detail')}>{level}%</small></div>
             <div class="range">
-              <Sun/><input type="range" min="0" max="100" aria-label={name+' brightness'} value={level} disabled={disabled}
+              <Sun/><input style={part(chrome,'controls')} type="range"  min="0" max="100" aria-label={name+' brightness'} value={level} disabled={disabled}
                 oninput={e=>adjustments[d.id]=+e.currentTarget.value} onchange={e=>{act(d.id,'brightness/'+e.currentTarget.value);delete adjustments[d.id]}}/>
               {#if d.color}<label class="picker" title="Choose light color"><Palette/><input type="color" aria-label={name+' color'} disabled={disabled} onchange={e=>act(d.id,'color/'+e.currentTarget.value.slice(1))}/></label>{/if}
             </div>
           {:else if subtitle(d.id,'')}
-            <small>{subtitle(d.id,'')}</small>
+            <small style={part(chrome,'detail')}>{subtitle(d.id,'')}</small>
           {/if}
         </div>
       {/each}
     </section>
   {/if}
   {#if covers.length}
-    <div class="section-title"><h2>Curtains</h2></div>
+    <div class="section-title"><h2 style={part(chrome,'heading')}>Curtains</h2></div>
     <section class="cards covers" aria-label="Curtains">
       {#each covers as d (d.id)}
         {const name=$derived(friendly(d,options))}
         {const position=$derived(adjustments[d.id]??d.position)}
         {const offline=$derived(d.state==='unavailable')}
-        <div class="device">
+        <div style={part(chrome,'device')} class="device">
           <div class="power">
-            <Blinds/><strong>{name}</strong>
-            <small class={{fallback:offline}}>{subtitle(d.id,offline?(d.fallback?'Offline · scenes only':'Offline'):position==null?d.state:Math.round(position)+'% open')}</small>
+            <span style={part(chrome,'icon')}><Glyph value={chrome?.parts?.icon}><Blinds/></Glyph></span><strong style={part(chrome,'name')}>{name}</strong>
+            <small style={part(chrome,'detail')} class={{fallback:offline}}>{subtitle(d.id,offline?(d.fallback?'Offline · scenes only':'Offline'):position==null?d.state:Math.round(position)+'% open')}</small>
           </div>
-          <div class="actions">
+          <div style={part(chrome,'controls')} class="actions" >
             {#each ['open','stop','close'] as op,i}
               {const Icon=[ArrowUp,Square,ArrowDown][i]}
               <button disabled={disabled||(offline?!scenes.some(s=>s.id===d.fallback?.[op]&&s.state!=='unavailable'):!(d.features&[1,8,2][i]))} aria-label={name+' '+op} onclick={()=>act(d.id,op)}><Icon/>{op}</button>
             {/each}
           </div>
           {#if !offline && (d.features&4)}
-            <input type="range" aria-label={name+' position'} min="0" max="100" value={position??0} disabled={disabled}
+            <input style={part(chrome,'controls')} type="range"  aria-label={name+' position'} min="0" max="100" value={position??0} disabled={disabled}
               oninput={e=>adjustments[d.id]=+e.currentTarget.value}
               onchange={e=>{act(d.id,'position/'+e.currentTarget.value);delete adjustments[d.id]}}/>
           {/if}
@@ -122,7 +125,7 @@
   {#if !options.hideScenes&&scenes.length}
     <details><summary>More scenes · {scenes.length}</summary>
       <section class="cards">
-        {#each scenes as d}<button class="device preset" disabled={disabled||d.state==='unavailable'} onclick={()=>act(d.id,'activate')}><Sparkles/>{subtitle(d.id,friendly(d,options))}</button>{/each}
+        {#each scenes as d}<button style={part(chrome,'device')} class="device preset" disabled={disabled||d.state==='unavailable'} onclick={()=>act(d.id,'activate')}><Sparkles/>{subtitle(d.id,friendly(d,options))}</button>{/each}
       </section>
     </details>
   {/if}

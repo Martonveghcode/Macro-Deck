@@ -4,17 +4,17 @@ Macro Deck is a local, touchscreen-first dashboard. The Go executable contains t
 
 ## Start and stop
 
-1. Double-click **[Launch.cmd](Launch.cmd)** or **outputs/MacroDeck.exe**. Both use the same local profile. Keep the console open. Macro Deck opens a tab in your default browser. If the tab does not open, use the whole private link from the console, including the fragment after `#`.
+1. Double-click **[Launch.cmd](Launch.cmd)** or **outputs/MacroDeck.exe**. Both use the same local profile. The app starts in the Windows notification area. Click its four-square icon to open the dashboard. Launching the default app again also opens the dashboard. Right-click for settings, the profile folder or exit. For drag-and-drop editing, open Settings from the dashboard.
 2. New decks start with **live actions enabled**. A saved profile keeps its previous mode. Use **Settings → General** to change it. Green feedback confirms a simulation or successful request, red indicates failure. Tap a running button again to request cancellation.
 3. Choose **Home** for lighting and curtain controls. Choose **Main** to return. The sliders icon opens **Settings**.
-4. To stop the backend, press **Ctrl+C** in the console. Closing a tab leaves the backend running. Each launch creates a new key. Keep it private and use the fresh link after restarting.
+4. To stop the backend, choose **Exit Macro Deck** from the tray. Closing a browser tab keeps the tray app running. Use the tray to reopen the dashboard after a restart. Each launch creates a fresh private key.
 
-The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 8769 if 8768 is busy. Existing profiles keep their saved port. The console lists the address in use. Run `scripts\launch.ps1 -NoOpen` for manual navigation, or pass `-Config` and a trusted JSON file. The executable also accepts `-config PATH` and `-open=false`.
+The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 8769 if 8768 is busy. Existing profiles keep their saved port. Run `scripts\launch.ps1 -Open` for an immediate dashboard or pass `-Config` and a trusted JSON file. The executable accepts `-config PATH` and `-open=true`. The `-stdio` flag is for automated testing with redirected input and output.
 
 ## Connect an Echo Show in Amazon Silk
 
 1. Connect the display and PC to the same trusted home network. On the PC, open **Settings → General → Echo Show**. Choose the PC's home network address and press **Enable and get code**. If access is already on, press **Get new code**. These changes apply immediately.
-2. In Silk, type the full address shown on the PC, including `http://` and the port. Use the private network address, for example `http://192.168.1.50:8768`. The console link containing `127.0.0.1` and `#` belongs only on the PC.
+2. In Silk, type the full address shown on the PC, including `http://` and the port. Use the private network address, for example `http://192.168.1.50:8768`. The private dashboard link containing `127.0.0.1` and `#` belongs only on the PC.
 3. Enter the eight digits and tap **Connect**. The code works once for up to ten minutes. Five incorrect entries invalidate it. Bookmark the address and allow cookies. One browser stays signed in for up to 90 days across restarts. Clearing cookies, using private browsing or changing the PC address can require pairing again.
 4. Manage access from the PC. Pairing another browser replaces the previous one. **Turn off and forget** disconnects the display and closes the network listener.
 
@@ -26,30 +26,73 @@ If the page cannot load, check the address and port in Settings, keep Macro Deck
 
 Choose **Settings → Layout** and place the settings window beside the dashboard. Allow pop-ups for the local address if prompted. Changes appear in the paired tab as you work. Other clients see saved changes immediately.
 
-- **Arrange** lets you select a button, the clock or Spotify in either window. Drag a tile to swap places or use **Touch resize** and drag a highlighted corner. Width and height use a 1294 × 692 reference canvas.
+- **Arrange** lets you select a shortcut in either window. Drag to swap places or use **Touch resize** and drag a highlighted corner. Width and height use a 1294 × 692 reference canvas.
 - Turn **Snap to grid** off to move and resize tiles independently, including overlapping them. Grid guides and empty cells disappear. Use **Buttons** to fill an empty slot. Turning snapping back on aligns overlapping tiles to cells.
-- With snapping on, choose **Edit grid**. Drag a blue divider on the dashboard to adjust neighboring columns or rows. You can also focus a divider and press arrow keys. Set 1–9 columns and 1–8 rows, then choose **Apply grid**. Keep enough cells for assigned buttons. The two sidebar widgets have separate positions.
+- With snapping on, choose **Edit grid**. Drag a blue divider on the dashboard to adjust neighboring columns or rows. You can also focus a divider and press arrow keys. Set 1–9 columns and 1–8 rows, then choose **Apply grid**. Keep enough cells for assigned buttons. Widget positions are preserved.
 - **Test taps** simulates success or failure on the paired dashboard. Turn on **Simulate a failed action** to check error feedback. Normal operation resumes when you leave this mode.
-- **Buttons** lets you select a slot, change a label, icon or action, swap assignments with **Move button**, or remove a button. Tap a **+** on the normal dashboard for a website, Windows app (.exe), file, text or Home Assistant action. Use the Windows picker for a new file or executable. A Home button can target a shortcut, light, curtain or existing scene.
-- **Appearance** controls colors, spacing, corner radius, icon and label size, labels, empty slots, the clock face, time format and Spotify panel. **Layout** sets the shape and background of each button, clock or Spotify panel. Select **Transparent** to hide the panel. Hiding a tile preserves its size and location.
-- In **Appearance → Clock**, choose Classic, Minimal, Duotone or Stacked, set the text and accent colors, and adjust size, date and dial. Turn on **Floating clock**, then select **Position clock** to drag it over the dashboard without moving the grid. Shortcuts beneath it still receive taps outside Arrange mode. A clock with a visible background returns to the sidebar if it would otherwise cover controls with grid snapping on.
+- **Buttons** lets you select a slot, change a label, icon or action, swap assignments with **Move button**, or remove a button. Tap a **+** on the normal dashboard for a website, Store app (ChatGPT or Spotify), Windows app (.exe), file, text or Home Assistant action. Use the Windows picker for a new file or executable. A Home button can target a shortcut, light, curtain or existing scene.
+- **Appearance** controls shortcut colors, spacing, corners, icon and label size, labels and empty slots. Choose **Layout** to set an individual shortcut’s shape and background.
+- **Widgets** manages the clock, Spotify, news, stocks, system monitor, microphone, volume, calendar, battery and Codex usage. Each widget can be positioned independently even when the shortcut grid is locked. The clock allows taps to pass through to the shortcuts underneath.
 - **Background → Heatwave → Animation speed** controls the waves and tap ripples on both screens. Use 1× for normal motion, 0× to pause and negative values to reverse the waves. Turn on **Separate Echo speed** to set a different rate for paired displays. The preview uses the Echo settings. **Echo noise** defaults to 8% and **PC noise** to 25%. Set either to 0% for smooth waves. Save to apply changes to paired displays.
 - Switch off **Ripple on press** in Heatwave or **Splash on press** in Liquid Ether to keep the background moving without a burst on each tap. The press-only option is suspended while tap effects are off. For ASCII gradient, set **On press** to **None**.
 - **Home Assistant** can hide **More scenes** and **Unavailable** separately. Light buttons show the requested state immediately and fall back to the device state on failure or timeout.
-- **General** includes the profile name, live execution, integration choices, port, parallel actions and timeout. A port change takes effect on restart. The Home Assistant section has the enable switch and local credential controls.
+- **General** includes live execution, display pairing, port, parallel actions and timeout. A port change takes effect on restart. The Home Assistant section has the enable switch and local credential controls.
 
-Undo and redo work until you save. **Save changes** writes the profile and updates open dashboards. **Done** closes the window. **Discard & close** drops only the unsaved draft. Credential changes apply immediately. **Reset layout** restores even cell sizes and sidebar positions at the current grid dimensions. **Reset appearance** preserves tile geometry.
+Undo and redo work until you save. **Save changes** writes the profile and updates open dashboards. **Done** closes the window. **Discard & close** drops only the unsaved draft. Credential changes apply immediately. **Reset layout** restores even shortcut cell sizes at the current grid dimensions. **Reset appearance** preserves tile geometry.
 
 The first save creates `%LOCALAPPDATA%\MacroDeck\deck.local.json`. Subsequent saves keep the previous version beside it with a **.bak** suffix. To restore, stop Macro Deck, copy the current file somewhere safe, then replace it with its backup. When started with an explicit config path the editor writes that file. The [sample deck](config/deck.json) contains only public example websites. The development launcher edits a separate dry-run profile in work.
 
 
-## Tabs and stocks
+## Tabs and widgets
 
 Open **Settings → Tabs** to create, duplicate, rename, reorder or remove tabs. The first tab stays pinned. Each dashboard keeps its own grid, clock, Spotify widget, and button styling. The wallpaper, Home controls and macro library are shared. Use the tab selector when editing the layout or buttons. Removing a shared shortcut from one tab leaves its other assignments intact.
 
-Choose **New stocks tab** for a large watchlist, or add **Stocks** to a free grid cell. Customize the symbols and refresh interval under **Tabs**. The initial list contains the S&P 500, Dow Jones Industrial Average, Nasdaq Composite and Bitcoin in USD. Changes use the previous available daily close. Save to apply edits.
+Open **Settings → Widgets** and select a widget. Drag it or its corners on the main screen, expand **Position on dashboard**, or enter dimensions and coordinates. Arrow keys move one step, Shift with an arrow moves ten. **Floating** removes the panel. With Floating off, set the background color, opacity and corner radius. Save to apply changes to all displays.
 
-While a stocks widget is visible, the PC requests saved symbols from Yahoo Finance's public chart endpoint, which has no API key or availability guarantee. Quotes may be delayed. All screens share the PC cache. The default interval is 30 minutes and accepts 5–1440 minutes. Failed refreshes keep the last values marked stale and retry after five minutes while visible. No quote requests are needed for decks without this widget.
+**Customize elements** is available for individual shortcuts in Layout, widgets in Widgets, dashboard controls in Appearance and device cards in Home Assistant. Select an element to change its visibility, scale, color, weight, opacity, fill, rounding, inset or offsets. **Reset element** restores inherited styling. While editing on the dashboard, focus the move handle and press Delete to clear a slot or remove a widget. The two built-in widgets can be hidden and restored. Changes stay in the draft until you save.
+
+**Add time** in Tabs switches to that tab daily in the display's local time. Each time must be unique. At startup the last scheduled tab is selected, including across midnight. A manual selection holds until the next switch. Duplicate a tab to prepare a second layout without copying its schedule.
+
+Under **Background → Transitions & schedule**, add a copy of each design, then choose interval or time of day. **Load** brings a copy back into the editor and **Update** replaces a saved design. Fade controls crossfades. Photo zoom controls the amount of enlargement and its duration. Scheduled playback resumes when you leave the Background editor.
+
+**Clock** offers Classic, Minimal, Duotone and Stacked faces. Toggle the dial, digital time and date independently. Under **Spotify**, choose **When Spotify closes** to leave the space empty or assign a replacement widget. This replacement shares the player’s frame and only appears when Spotify is closed. Select either widget in the editor to preview it.
+
+### Optional widgets
+
+- **System** can show numbers, rolling charts or both. Toggle CPU, RAM, GPU, VRAM and network traffic independently. Set the sample interval, history and columns. GPU counters use the busiest engine on the adapter with the most dedicated memory. The first rate sample needs two readings.
+- **Microphone** toggles the default Windows input mute. **Volume** controls the default output with a slider and adjustable steps. Hide the slider or either button to change the controls. Both require live actions.
+- **Battery** uses Windows-reported PC and Bluetooth or HID battery levels. Disconnected devices are hidden unless you enable last readings. Some wireless receivers and vendor-specific devices do not expose their level.
+- **Codex** uses the signed-in desktop CLI's account limits and reset times. The token total comes from the latest available local Codex thread. It excludes ChatGPT conversations. These values can be shown on a paired display.
+- **Calendar** reads one [Google Calendar iCal feed](https://support.google.com/calendar/answer/37648?hl=en) shared across calendar widgets. Go to Google Calendar settings, select the calendar, then copy **Integrate calendar → Secret address in iCal format** into the widget's connection field. Connect and Disconnect take effect immediately. The PC stores the URL separately in a Windows DPAPI file beside the deck profile. Never share that URL. Event names, times and locations are available to paired displays while a calendar widget is enabled. Choose the next hour, two hours, today, this week (Monday start), or seven days starting today. Choose an agenda, day columns or a strip independently of size.
+
+### Material Design icons
+
+Use **Buttons → Material icons** for a shortcut, or choose an icon in a widget's **Customize elements**. The optional library loads from `icons/mdi.json` beside the executable or via **Choose pack**. Selections store just the chosen vector path in the profile. Set icon color independently of the tile and element fills. Clear the fill for transparency.
+
+To rebuild the 7,447-icon library from the upstream [Material Design Icons](https://pictogrammers.com/library/mdi/) used by the [SimplyJames pack](https://macro-deck.app/store/com.simplyjames.mdi-icons), run these commands from the repository root in PowerShell.
+
+```powershell
+New-Item -ItemType Directory -Force work/mdi-pack
+npm.cmd pack @mdi/svg@7.4.47 --pack-destination work/mdi-pack
+tar.exe -xf work/mdi-pack/mdi-svg-7.4.47.tgz -C work/mdi-pack
+node scripts/mdi-pack.mjs
+```
+
+The converter copies the license with the vector library. Keep both files together.
+
+### News and stocks
+
+**Add news** creates a card with a saved topic. With live actions enabled, tap the card to run a quick web search using the signed-in desktop Codex CLI and GPT-6 Luna. The topic is sent to Codex only on tap. Searches use account quota and require internet access. A successful response shows a headline and summary totaling at most 34 words with a source link. Check the source before relying on a generated summary. The PC runs one search at a time with a 60-second timeout. Paired displays can trigger saved topics but cannot supply prompts. Dry run sends no search.
+
+**Add stocks** creates a separate watchlist. **Compact** displays inline quotes and **Grid** stacks the fields. Choose a default value, then override any ticker with Price, Change % or Price + %. **Stock spacing** sets the gap between quotes. **Label & value spacing** sets gaps inside each quote. Both accept zero. **Text size** stays fixed in dashboard units when resizing. **Fit rows** adjusts the height and overflow scrolls.
+
+Type a company name or ticker in **Search Yahoo Finance**. The PC sends the search text to Yahoo Finance after a short pause. Select a result by exchange or choose **Enter symbol manually** for an exact symbol such as **BRK-B**. Edit any display name, reorder tickers, or choose **Only** to keep one symbol. Save to load quotes. The initial list includes the S&P 500, Dow Jones Industrial Average, Nasdaq Composite and Bitcoin in USD. Changes use the previous available daily close.
+
+While a stocks widget is visible, the PC requests saved symbols in small batches from Yahoo Finance's public chart endpoint, which has no API key or availability guarantee. Quotes may be delayed. All screens share the PC cache. The default interval is 30 minutes and accepts 5–1440 minutes. Failed refreshes keep the last values marked with an amber dot and retry after five minutes while visible.
+
+## Shortcut animations and media colors
+
+Set the default shortcut animation under **Appearance**. Pick a different animation or disable it for a specific shortcut under **Buttons**. **Apply to all** clears individual overrides. These animations work independently of wallpaper effects and respect the browser's reduced motion preference. The **Media controls** section in Widgets → Spotify sets the previous, next, play/pause and play button fill colors for the current tab.
 
 ## Custom icons
 
@@ -85,13 +128,13 @@ Connection status appears under **Settings → General**. The backend subscribes
 
 ## Live actions and dry run
 
-The console shows the mode at startup. To simulate all commands, switch off **Settings → General → Enable live actions** and save. To enable them again, review the targets, turn the switch on, save and confirm. Saved actions are available with General, Appearance and Home Assistant settings open. Buttons and Arrange reserve dashboard taps for editing. Test taps affects only the paired tab. Changing modes leaves any previously dispatched actions running.
+To simulate all commands, switch off **Settings → General → Enable live actions** and save. To enable them again, review the targets, turn the switch on, save and confirm. Saved actions are available with General, Appearance and Home Assistant settings open. Buttons and Arrange reserve dashboard taps for editing. Test taps affects only the paired tab. Changing modes leaves any previously dispatched actions running.
 
 Web addresses open through their Windows association. An executable starts directly with its parent folder as working directory and no supplied arguments. A file uses the associated open verb, which can run code for some file types. Only configure trusted local paths. Success means Windows accepted the launch. The app does not force focus, wait for a website to load or kill a launched program when an action times out.
 
 For a text button, **switch to a different target window immediately after tapping**. Keep it focused and release Shift, Ctrl, Alt and both Windows keys. After a stable 300 ms interval the app sends one Unicode input batch. Tabs and line breaks send Tab and Enter. A secure desktop, missing foreground window or higher-integrity target can block input. Delivery can be partial. Avoid storing secrets in JSON. Do not retry a timed-out launch until you have checked whether it ran.
 
-Spotify metadata and album artwork come from Windows Global System Media Transport Controls. Open the desktop client and start a track so that Windows advertises a session. If the session has no artwork, the widget displays the title and controls. **Appearance → Floating Spotify** removes the panel. Previous, toggle and next target Spotify alone. No session leaves the buttons disabled. Dry run still displays real metadata when available.
+Spotify metadata and artwork come from Windows Global System Media Transport Controls. The player appears while a desktop Spotify window is open, including when minimized. Closing to the tray hides it. If Windows has not published a session yet, start playback in Spotify. Previous, toggle and next target Spotify alone. Dry run still displays real metadata.
 
 ## Physical preview
 
@@ -114,6 +157,7 @@ Add an object to the `macros` array and put its ID in one slot. For example, thi
 ```
 
 - IDs start with a lowercase ASCII letter and contain up to 40 lowercase letters, digits or hyphens. Keep IDs stable when renaming labels. Labels and the profile name allow up to 24 characters. Short labels work best.
+- `store-app` accepts the ChatGPT and Spotify Windows application IDs and launches through AppsFolder.
 - `website` accepts absolute HTTP or HTTPS addresses. `file` and `executable` accept absolute local drive paths. Direct executable targets must end in `.exe`. `text` uses the focus guard described above. Values are capped at 8,192 UTF-16 units.
 - Icons include `mail`, `file-text`, `sheet`, `presentation`, `graduation-cap`, `brain`, `code-xml`, `orbit`, `play`, `chess-knight`, `keyboard`, `chart`, `folder`, `globe`, `app` and `text`. Colors use six hexadecimal digits following `#`. To add an icon, extend the Go allowlist and named imports in `web/src/model.ts`, then rebuild.
 - `port` allows 1024 through 65535. Automatic fallback applies only to 8768. `workers` allows 1 through 8 concurrent actions. `timeoutMs` allows 100 through 30000 ms. Defaults are three actions and five seconds.

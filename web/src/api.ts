@@ -1,9 +1,9 @@
 export type Picture = {data:string,zoom:number,x:number,y:number,size:number}
-export type Button = { id: string, label: string, icon: string, color: string, picture?:Picture }
-export type Media = { artwork?:string, available: boolean, title: string, artist: string, playback: string }
+export type Button = { glyph?:string,pressEffect?:string,id: string, label: string, icon: string, color: string, picture?:Picture }
+export type Media = { open?:boolean, artwork?:string, available: boolean, title: string, artist: string, playback: string }
 export type Result = { id: string, run: number, status: string, message?: string }
 import type { Markets, Display, HomeOptions, Connection } from './model'
-export type Snapshot = { tabs?:{profile:string,slots:(Button|null)[],display:Display}[],markets?:Markets,profile: string, live: boolean, slots: (Button | null)[], media: Media, results: Record<string, Result>, display:Display, home:HomeOptions, connection:Connection, revision:number }
+export type Snapshot = { pressEffect?:string,tabs?:{profile:string,slots:(Button|null)[],display:Display}[],markets?:Markets,profile: string, live: boolean, slots: (Button | null)[], media: Media, results: Record<string, Result>, display:Display, home:HomeOptions, connection:Connection, revision:number }
 type Update = { seq: number } & (
   { kind: 'snapshot', data: Snapshot } |
   { kind: 'media', data: Media } |
@@ -30,8 +30,8 @@ export async function backgroundImage(id:string,index:number,signal:AbortSignal)
 export function openEditor() {
   return window.open('/settings#'+key, 'macrodeck-settings', 'popup=yes,width=870,height=850,resizable=yes,scrollbars=yes')
 }
-export async function api<T=void>(path:string,method='GET',body?:unknown,extra:Record<string,string>={}):Promise<T>{
-  const res=await fetch('/api/'+path,{method,headers:{...headers,'Content-Type':'application/json',...extra},body:body===undefined?undefined:JSON.stringify(body)})
+export async function api<T=void>(path:string,method='GET',body?:unknown,extra:Record<string,string>={},signal?:AbortSignal):Promise<T>{
+  const res=await fetch('/api/'+path,{method,signal,headers:{...headers,'Content-Type':'application/json',...extra},body:body===undefined?undefined:JSON.stringify(body)})
   if(!res.ok)throw new Error((await res.text()).trim() || 'Request failed')
   return res.status===204?undefined as T:await res.json()
 }
