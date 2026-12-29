@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte'
-  import {CalendarDays,ChevronLeft,ChevronRight} from '@lucide/svelte'
+  import {CalendarDays,ChevronLeft,ChevronRight,RefreshCw} from '@lucide/svelte'
   import {api} from './api'
   import {part,spacing} from './design'
   import type {Widget} from './model'
@@ -42,6 +42,8 @@
   }
   const labels={hour:'Next hour',two:'Next two hours',today:'Today',week:'This week',seven:'Next seven days'}
   let now=$state(new Date()),weekOffset=$state(0)
+  let refreshing=$state(false),refreshError=$state('')
+  let refreshCalendar=$state<()=>void>()
   let result=$state.raw<{path:string,entries:Appointment[],notice:string}>()
   const a=$derived(w.agenda)
   const navigation=$derived(a.weekNavigation&&(a.range==='seven'||a.range==='week'))
@@ -63,18 +65,40 @@
     const requestPath=path
     const channel=new BroadcastChannel('macrodeck-calendar')
     let controller:AbortController
-    async function read(){
+    let manualRequest=false
+    refreshing=false
+    refreshError=''
+    async function read(force=false){
+      if(manualRequest)return
       controller?.abort()
       const request=controller=new AbortController()
+      if(force){
+        manualRequest=true
+        refreshing=true
+        refreshError=''
+      }
       try{
-        const entries=await api<Appointment[]>(requestPath,'GET',undefined,{},request.signal)
-        if(!request.signal.aborted)result={path:requestPath,entries,notice:''}
+        const entries=await api<Appointment[]>(requestPath,force?'POST':'GET',undefined,{},request.signal)
+        if(!request.signal.aborted){
+          result={path:requestPath,entries,notice:''}
+          refreshError=''
+        }
       }catch(e){
-        if(!request.signal.aborted)result={path:requestPath,entries:[],notice:(e as Error).message}
+        if(!request.signal.aborted){
+          const message=(e as Error).message
+          if(force)refreshError=message
+          else result={path:requestPath,entries:[],notice:message}
+        }
+      }finally{
+        if(force&&!request.signal.aborted){
+          manualRequest=false
+          refreshing=false
+        }
       }
     }
+    refreshCalendar=()=>void read(true)
     void read()
-    channel.onmessage=read
+    channel.onmessage=()=>void read()
     const refresh=setInterval(()=>{if(!document.hidden)void read()},60000)
     return ()=>{clearInterval(refresh);controller?.abort();channel.close()}
   })
@@ -105,13 +129,19 @@
   <header>
     <span style={part(w,'icon')}><Glyph value={w.parts?.icon}><CalendarDays/></Glyph></span>
     <b style={part(w,'title')} aria-live={navigation?'polite':undefined}>{title}</b>
-    {#if navigation}
-      <div class="week-nav">
-        <button type="button" aria-label="Previous week" title="Previous week" onclick={()=>weekOffset--}><ChevronLeft/></button>
-        <button type="button" aria-label="Next week" title="Next week" onclick={()=>weekOffset++}><ChevronRight/></button>
+    {#if navigation||!a.hideRefresh}
+      <div class="calendar-controls">
+        {#if navigation}
+          <button type="button" aria-label="Previous week" title="Previous week" onclick={()=>weekOffset--}><ChevronLeft/></button>
+          <button type="button" aria-label="Next week" title="Next week" onclick={()=>weekOffset++}><ChevronRight/></button>
+        {/if}
+        {#if !a.hideRefresh}
+          <button type="button" aria-label="Refresh calendar" title="Refresh calendar" disabled={refreshing} aria-busy={refreshing} onclick={refreshCalendar}><RefreshCw/></button>
+        {/if}
       </div>
     {/if}
   </header>
+  {#if refreshError}<small role="alert">{refreshError}</small>{/if}
   {#if notice}<small>{notice}</small>{:else}
     <div class="days" style:--days={days.length}>
       {#each days as group}
@@ -146,9 +176,10 @@
 <style>
   .agenda{padding:.8em;font-size:.88em;overflow:auto!important;scrollbar-width:thin;gap:.65em;justify-content:start}
   header{display:flex;align-items:center;gap:.42em}
-  .week-nav{display:flex;flex:none;gap:.22em;margin-inline-start:auto}
-  .week-nav button{width:2em;height:2em;border-radius:.32em;background:var(--control);color:var(--text)}
-  .week-nav button:hover{background:var(--hover);color:var(--highlight)}
+  .calendar-controls{display:flex;flex:none;gap:.22em;margin-inline-start:auto}
+  .calendar-controls button{width:2em;height:2em;border-radius:.32em;background:var(--control);color:var(--text)}
+  .calendar-controls button:disabled{opacity:.5}
+  .calendar-controls button:hover:not(:disabled){background:var(--hover);color:var(--highlight)}
   header span,.today,time{color:var(--highlight)}
   .days,.day,article{display:grid;align-content:start;gap:.42em;min-width:0}
   .days{gap:inherit}

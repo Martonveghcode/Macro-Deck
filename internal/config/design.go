@@ -45,6 +45,7 @@ type Agenda struct {
 	Layout         string `json:"layout"`
 	Max            int    `json:"max"`
 	WeekNavigation bool   `json:"weekNavigation,omitempty"`
+	HideRefresh    bool   `json:"hideRefresh,omitempty"`
 }
 
 func (w Widget) validateKind() error {

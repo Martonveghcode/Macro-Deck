@@ -113,11 +113,15 @@ func TestCalendarWeekRouting(t *testing.T) {
 		{"GET", "/api/device/calendar?" + week + "&other=value", s.key, 400},
 		{"GET", "/api/device/system?" + week, s.key, 400},
 		{"GET", "/api/device/%63alendar?" + week, s.key, 400},
-		{"POST", "/api/device/calendar?" + week, s.key, 400},
+		{"POST", "/api/device/calendar?" + week, s.key, 409},
+		{"POST", "/api/device/calendar?" + week + "&other=value", s.key, 400},
 	} {
 		r := httptest.NewRequest(tc.method, "http://"+s.host+tc.path, nil)
 		if tc.key != "" {
 			r.Header.Set("Authorization", "Bearer "+tc.key)
+		}
+		if tc.method == "POST" {
+			r.Header.Set("Origin", "http://"+s.host)
 		}
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)

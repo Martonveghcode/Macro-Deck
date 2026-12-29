@@ -118,6 +118,8 @@ func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err err
 }
 
 func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(20 * time.Second))
+	force := r.Method == http.MethodPost
 	now := time.Now()
 	from, to, err := calendarWindow(r, now)
 	if err != nil {
@@ -126,7 +128,7 @@ func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
+	if force || c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
 		data, err := os.ReadFile(c.file)
 		if err != nil {
 			http.Error(w, "Connect Google Calendar in Widgets.", 409)

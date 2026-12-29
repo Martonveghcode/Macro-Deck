@@ -17,6 +17,7 @@
   {#if a.range==='seven'||a.range==='week'}
     <label class="switcher">Show week navigation<input type="checkbox" bind:checked={a.weekNavigation}/></label>
   {/if}
+  <label class="switcher">Show refresh button<input type="checkbox" checked={!a.hideRefresh} onchange={e=>a.hideRefresh=!e.currentTarget.checked}/></label>
 {:else if w.kind==='system'}
   {const m=$derived(w.monitor)}
   <div class="row metrics">

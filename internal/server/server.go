@@ -104,8 +104,8 @@ func originGuard(host string, next http.Handler) http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		calendarRead := r.Method == http.MethodGet && r.URL.Path == "/api/device/calendar"
-		if r.URL.RawPath != "" || r.URL.ForceQuery || (r.URL.RawQuery != "" && !calendarRead) {
+		calendarRequest := r.URL.Path == "/api/device/calendar" && (r.Method == http.MethodGet || r.Method == http.MethodPost)
+		if r.URL.RawPath != "" || r.URL.ForceQuery || (r.URL.RawQuery != "" && !calendarRequest) {
 			http.Error(w, "bad request", 400)
 			return
 		}
@@ -125,7 +125,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Error(w, "authentication required", 401)
 			return
 		}
-		if edit || strings.HasPrefix(r.URL.Path, "/api/pick/") || (r.Method == "DELETE" && (r.URL.Path == "/api/home/token" || r.URL.Path == "/api/remote")) {
+		if edit || (r.Method == http.MethodPost && r.URL.Path == "/api/device/calendar") || strings.HasPrefix(r.URL.Path, "/api/pick/") || (r.Method == "DELETE" && (r.URL.Path == "/api/home/token" || r.URL.Path == "/api/remote")) {
 			if r.Header.Get("Origin") != "http://"+s.host {
 				http.Error(w, "local editor only", 403)
 				return

@@ -91,12 +91,19 @@ func (e *Editor) deviceRoutes(m *http.ServeMux, remote bool) {
 				d.tokenAt = time.Now()
 			}
 			reply(w, 200, usage{open, d.limits, d.tokens})
-		case "calendar":
-			e.calendar.read(w, r)
 		default:
 			http.NotFound(w, r)
 		}
 	})
+	calendar := func(w http.ResponseWriter, r *http.Request) {
+		if remote && !e.enabled("calendar") {
+			http.NotFound(w, r)
+			return
+		}
+		e.calendar.read(w, r)
+	}
+	m.HandleFunc("GET /api/device/calendar", calendar)
+	m.HandleFunc("POST /api/device/calendar", calendar)
 	m.HandleFunc("POST /api/audio/{kind}/{value}", e.setAudio)
 }
 func (e *Editor) setAudio(w http.ResponseWriter, r *http.Request) {
