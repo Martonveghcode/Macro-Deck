@@ -7,6 +7,39 @@
   import Glyph from './Glyph.svelte'
   let {w}:{w:Extract<Widget,{kind:'calendar'}>}=$props()
   type Appointment={title:string,location?:string,start:string,end:string,allDay:boolean}
+  type CalendarEvent=Omit<Appointment,'start'|'end'>&{start:Date,end:Date}
+  type Placement={event:CalendarEvent,start:number,end:number,column:number}
+
+  function splitEvents(events:CalendarEvent[],start:Date,end:Date){
+    const timed=events.filter(event=>!event.allDay)
+      .map(event=>({event,start:Math.max(+event.start,+start),end:Math.min(+event.end,+end)}))
+      .sort((a,b)=>a.start-b.start||b.end-a.end)
+    const groups:{entries:Placement[],ends:number[],end:number}[]=[]
+    for(const entry of timed){
+      let group=groups.at(-1)
+      if(!group||entry.start>=group.end){
+        group={entries:[],ends:[],end:entry.end}
+        groups.push(group)
+      }
+      // A lane can be reused as soon as its current event ends.
+      const free=group.ends.findIndex(end=>end<=entry.start)
+      const lane=free===-1?group.ends.length:free
+      group.ends[lane]=entry.end
+      group.end=Math.max(group.end,entry.end)
+      group.entries.push({...entry,column:lane+1})
+    }
+    return groups.map(group=>{
+      const boundaries=[...new Set(group.entries.flatMap(entry=>[entry.start,entry.end]))].sort((a,b)=>a-b)
+      return {
+        lanes:group.ends.length,
+        entries:group.entries.map(entry=>({
+          event:entry.event,
+          column:entry.column,
+          row:(boundaries.indexOf(entry.start)+1)+' / '+(boundaries.indexOf(entry.end)+1),
+        })),
+      }
+    })
+  }
   const labels={hour:'Next hour',two:'Next two hours',today:'Today',week:'This week',seven:'Next seven days'}
   let now=$state(new Date()),weekOffset=$state(0)
   let result=$state.raw<{path:string,entries:Appointment[],notice:string}>()
@@ -52,11 +85,22 @@
     const events=(result?.path===path?result.entries:[]).map(e=>({...e,start:new Date(e.start),end:new Date(e.end)}))
       .filter(e=>e.end>start&&e.start<end).slice(0,a.max)
     const groups=[]
-    for(let i=offset;day(i)<end;i++)groups.push({date:day(i),events:events.filter(e=>e.end>day(i)&&e.start<day(i+1))})
+    for(let i=offset;day(i)<end;i++){
+      const date=day(i),next=day(i+1)
+      const daily=events.filter(e=>e.end>date&&e.start<next)
+      groups.push({date,events:daily,slots:a.layout==='columns'?splitEvents(daily,date,next):[]})
+    }
     return groups
   })
   const time=(v:Date)=>v.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
 </script>
+{#snippet card(e:CalendarEvent,column?:number,row?:string)}
+  <article style={part(w,'event')} style:grid-column={column} style:grid-row={row}>
+    <time style={part(w,'time')}>{e.allDay?'All day':time(e.start)+' – '+time(e.end)}</time>
+    <strong style={part(w,'name')}>{e.title}</strong>
+    {#if e.location}<small style={part(w,'location')}>{e.location}</small>{/if}
+  </article>
+{/snippet}
 <section class={['panel','agenda',a.layout]} style={spacing(w)}>
   <header>
     <span style={part(w,'icon')}><Glyph value={w.parts?.icon}><CalendarDays/></Glyph></span>
@@ -74,13 +118,24 @@
         {#if a.layout==='columns'||group.events.length}
           <div class="day">
             <b class={{today:group.date.toDateString()===now.toDateString()}} style={part(w,'day')}>{group.date.toLocaleDateString([],{weekday:'short',day:'numeric'})}</b>
-            {#each group.events as e}
-              <article style={part(w,'event')}>
-                <time style={part(w,'time')}>{e.allDay?'All day':time(e.start)+' – '+time(e.end)}</time>
-                <strong style={part(w,'name')}>{e.title}</strong>
-                {#if e.location}<small style={part(w,'location')}>{e.location}</small>{/if}
-              </article>
-            {:else}<small>Free</small>{/each}
+            {#if !group.events.length}
+              <small>Free</small>
+            {:else if a.layout==='columns'}
+              {#each group.events.filter(e=>e.allDay) as event}
+                {@render card(event)}
+              {/each}
+              {#each group.slots as slot}
+                <div class="time-slot" style:--lanes={slot.lanes}>
+                  {#each slot.entries as {event,column,row}}
+                    {@render card(event,column,row)}
+                  {/each}
+                </div>
+              {/each}
+            {:else}
+              {#each group.events as event}
+                {@render card(event)}
+              {/each}
+            {/if}
           </div>
         {/if}
       {/each}
@@ -98,6 +153,7 @@
   .days,.day,article{display:grid;align-content:start;gap:.42em;min-width:0}
   .days{gap:inherit}
   .columns .days{grid-template-columns:repeat(var(--days),minmax(6em,1fr))}
+  .time-slot{display:grid;grid-template-columns:repeat(var(--lanes),minmax(0,1fr));gap:.22em;min-width:0}
   .day>b,small,time{font-size:.84em}
   article{background:#ffffff0b;border-left:.18em solid var(--highlight);padding:.5em;gap:.2em;border-radius:.32em;overflow-wrap:anywhere}
   .list article{grid-template-columns:minmax(5em,30%) 1fr}

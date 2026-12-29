@@ -24,6 +24,13 @@ export async function testWidgets(ctx,link,path){
     start.setHours(12,0,0,0)
     return {title,start,end:new Date(+start+3600000)}
   })
+  for (const [title,start,length] of [
+    ['Overlap one',15,15],['Overlap two',30,15],
+    ['Short event one',60,15],['Short event two',75,15],
+  ]) {
+    const begins=+otherWeeks[1].start+start*60000
+    otherWeeks.push({title,start:new Date(begins),end:new Date(begins+length*60000)})
+  }
   await page.route(/\/api\/device\/calendar\?/,async r=>{
     const response=await r.fetch()
     assert.equal(response.status(),409,await response.text())
@@ -168,6 +175,12 @@ export async function testWidgets(ctx,link,path){
   await page.getByText('Project meeting').first().waitFor()
   await nextWeek.click()
   await page.getByText('Next week event').waitFor()
+  const card=name=>page.locator('.agenda article').filter({hasText:name}).boundingBox()
+  const [mainEvent,overlapOne,overlapTwo,shortOne,shortTwo]=await Promise.all(
+    ['Next week event','Overlap one','Overlap two','Short event one','Short event two'].map(card))
+  assert(mainEvent.x+mainEvent.width<=overlapOne.x)
+  assert(overlapOne.x===overlapTwo.x&&overlapOne.y+overlapOne.height<=overlapTwo.y)
+  assert(shortOne.x===shortTwo.x&&shortOne.width>overlapOne.width&&shortOne.y+shortOne.height<=shortTwo.y)
   assert.equal(await page.locator('.agenda .day').count(),7)
   assert.equal(await page.getByText('Project meeting').count(),0)
   await previousWeek.click()
