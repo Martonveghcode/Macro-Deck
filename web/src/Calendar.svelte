@@ -11,7 +11,7 @@
   type Placement={event:CalendarEvent,start:number,end:number,column:number}
 
   function splitEvents(events:CalendarEvent[],start:Date,end:Date){
-    const timed=events.filter(event=>!event.allDay)
+    const timed=events
       .map(event=>({event,start:Math.max(+event.start,+start),end:Math.min(+event.end,+end)}))
       .sort((a,b)=>a.start-b.start||b.end-a.end)
     const groups:{entries:Placement[],ends:number[],end:number}[]=[]
@@ -102,30 +102,39 @@
     const refresh=setInterval(()=>{if(!document.hidden)void read()},60000)
     return ()=>{clearInterval(refresh);controller?.abort();channel.close()}
   })
-  const days=$derived.by(()=>{
+  const schedule=$derived.by(()=>{
     const hours=a.range==='hour'?1:a.range==='two'?2:0
     const start=hours?now:day(offset)
     const end=hours?new Date(+now+hours*3600000):day(offset+(a.range==='today'?1:7))
     const events=(result?.path===path?result.entries:[]).map(e=>({...e,start:new Date(e.start),end:new Date(e.end)}))
       .filter(e=>e.end>start&&e.start<end).slice(0,a.max)
-    const groups=[]
+    const allDay=events.filter(e=>e.allDay)
+    const timed=events.filter(e=>!e.allDay)
+    const groups:{date:Date,events:CalendarEvent[],slots:ReturnType<typeof splitEvents>}[]=[]
     for(let i=offset;day(i)<end;i++){
       const date=day(i),next=day(i+1)
-      const daily=events.filter(e=>e.end>date&&e.start<next)
+      const daily=timed.filter(e=>e.end>date&&e.start<next)
       groups.push({date,events:daily,slots:a.layout==='columns'?splitEvents(daily,date,next):[]})
     }
-    return groups
+    const bars=allDay.map(event=>{
+      const first=groups.findIndex((_,i)=>event.start<day(offset+i+1))
+      const last=groups.filter(group=>group.date<event.end).length
+      return {event,column:(first+1)+' / '+(last+1),start:groups[first].date,end:groups[last-1].date}
+    })
+    return {days:groups,bars}
   })
+  const days=$derived(schedule.days)
+  const dayLabel=(date:Date)=>date.toLocaleDateString([],{weekday:'short',day:'numeric'})
   const time=(v:Date)=>v.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
 </script>
 {#snippet card(e:CalendarEvent,column?:number,row?:string)}
   <article style={part(w,'event')} style:grid-column={column} style:grid-row={row}>
-    <time style={part(w,'time')}>{e.allDay?'All day':time(e.start)+' – '+time(e.end)}</time>
+    <time style={part(w,'time')}>{time(e.start)+' – '+time(e.end)}</time>
     <strong style={part(w,'name')}>{e.title}</strong>
     {#if e.location}<small style={part(w,'location')}>{e.location}</small>{/if}
   </article>
 {/snippet}
-<section class={['panel','agenda',a.layout]} style={spacing(w)}>
+<section class={['panel','agenda',a.layout]} style={spacing(w)} style:--days={days.length}>
   <header>
     <span style={part(w,'icon')}><Glyph value={w.parts?.icon}><CalendarDays/></Glyph></span>
     <b style={part(w,'title')} aria-live={navigation?'polite':undefined}>{title}</b>
@@ -143,17 +152,34 @@
   </header>
   {#if refreshError}<small role="alert">{refreshError}</small>{/if}
   {#if notice}<small>{notice}</small>{:else}
-    <div class="days" style:--days={days.length}>
+    {#if a.layout==='columns'}
+      <div class="headings">
+        {#each days as group}
+          <b class={{today:group.date.toDateString()===now.toDateString()}} style={part(w,'day')}>{dayLabel(group.date)}</b>
+        {/each}
+      </div>
+    {/if}
+    {#if schedule.bars.length}
+      <div class="all-day" role="group" aria-label="All-day events">
+        {#each schedule.bars as {event,column,start,end}}
+          <div class="bar" style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined}
+            title={[event.title,event.location].filter(Boolean).join(' · ')}>
+            {#if a.layout!=='columns'}{dates.formatRange(start,end)} · {/if}
+            <strong style={part(w,'name')}>{event.title}</strong>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    <div class="days">
       {#each days as group}
         {#if a.layout==='columns'||group.events.length}
           <div class="day">
-            <b class={{today:group.date.toDateString()===now.toDateString()}} style={part(w,'day')}>{group.date.toLocaleDateString([],{weekday:'short',day:'numeric'})}</b>
+            {#if a.layout!=='columns'}
+              <b class={{today:group.date.toDateString()===now.toDateString()}} style={part(w,'day')}>{dayLabel(group.date)}</b>
+            {/if}
             {#if !group.events.length}
-              <small>Free</small>
+              {#if !schedule.bars.some(bar=>bar.start<=group.date&&bar.end>=group.date)}<small>Free</small>{/if}
             {:else if a.layout==='columns'}
-              {#each group.events.filter(e=>e.allDay) as event}
-                {@render card(event)}
-              {/each}
               {#each group.slots as slot}
                 <div class="time-slot" style:--lanes={slot.lanes}>
                   {#each slot.entries as {event,column,row}}
@@ -169,25 +195,35 @@
           </div>
         {/if}
       {/each}
-      {#if a.layout!=='columns'&&!days.some(g=>g.events.length)}<small>No events</small>{/if}
+      {#if a.layout!=='columns'&&!schedule.bars.length&&!days.some(g=>g.events.length)}<small>No events</small>{/if}
     </div>
   {/if}
 </section>
 <style>
-  .agenda{padding:.8em;font-size:.88em;overflow:auto!important;scrollbar-width:thin;gap:.65em;justify-content:start}
-  header{display:flex;align-items:center;gap:.42em}
+  .agenda{padding:.8em;font-size:.88em;overflow:hidden;min-height:0;container-type:inline-size;gap:.65em;justify-content:start}
+  header{display:flex;align-items:center;gap:.42em;flex:none}
+  header b,.bar,.headings b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .calendar-controls{display:flex;flex:none;gap:.22em;margin-inline-start:auto}
   .calendar-controls button{width:2em;height:2em;border-radius:.32em;background:var(--control);color:var(--text)}
   .calendar-controls button:disabled{opacity:.5}
   .calendar-controls button:hover:not(:disabled){background:var(--hover);color:var(--highlight)}
   header span,.today,time{color:var(--highlight)}
   .days,.day,article{display:grid;align-content:start;gap:.42em;min-width:0}
-  .days{gap:inherit}
-  .columns .days{grid-template-columns:repeat(var(--days),minmax(6em,1fr))}
-  .time-slot{display:grid;grid-template-columns:repeat(var(--lanes),minmax(0,1fr));gap:.22em;min-width:0}
+  .headings,.all-day,.days{display:grid;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-gutter:stable;column-gap:min(8px,1cqw)}
+  .columns :is(.headings,.all-day,.days){grid-template-columns:repeat(var(--days),minmax(0,1fr))}
+  .headings{flex:none;font-size:.84em}
+  .all-day{flex:none;max-height:min(3.5em,24%);row-gap:.2em;grid-auto-flow:row dense;grid-auto-rows:max-content}
+  .bar{background:var(--calendar,var(--highlight));color:var(--ink,var(--inset));padding:.15em .42em;border-radius:.32em;font-size:.8em;line-height:1.35}
+  .days{min-height:0;row-gap:inherit}
+  .day{grid-template-columns:minmax(0,1fr)}
+  @container (max-width:480px){
+    .columns .days,.headings{font-size:.8em}
+    .columns article{padding:.25em}
+  }
+  .time-slot{display:grid;grid-template-columns:repeat(var(--lanes),minmax(0,1fr));gap:.22em;min-width:0;overflow-x:auto;scrollbar-width:thin}
   .day>b,small,time{font-size:.84em}
   article{background:#ffffff0b;border-left:.18em solid var(--highlight);padding:.5em;gap:.2em;border-radius:.32em;overflow-wrap:anywhere}
-  .list article{grid-template-columns:minmax(5em,30%) 1fr}
+  .list article{grid-template-columns:minmax(0,30%) minmax(0,1fr)}
   .list small{grid-column:2}
   .strip article{background:none;border-left:0;border-bottom:1px solid #ffffff20;padding-left:0}
   small{color:var(--secondary)}

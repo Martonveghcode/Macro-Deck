@@ -24,6 +24,13 @@ export async function testWidgets(ctx,link,path){
     start.setHours(12,0,0,0)
     return {title,start,end:new Date(+start+3600000)}
   })
+  const firstDay=new Date(otherWeeks[1].start)
+  firstDay.setHours(0,0,0,0)
+  const thirdDay=new Date(firstDay)
+  thirdDay.setDate(firstDay.getDate()+2)
+  for(let i=0;i<5;i++){
+    otherWeeks.push({title:'All day '+i+'x'.repeat(150),allDay:true,start:firstDay,end:thirdDay})
+  }
   for (const [title,start,length] of [
     ['Overlap one',15,15],['Overlap two',30,15],
     ['Short event one',60,15],['Short event two',75,15],
@@ -187,6 +194,23 @@ export async function testWidgets(ctx,link,path){
   await page.getByText('Project meeting').first().waitFor()
   await nextWeek.click()
   await page.getByText('Next week event').waitFor()
+  const bars=page.locator('.agenda .bar')
+  assert.equal(await bars.count(),5)
+  for(const width of [800,1340]){
+    await page.setViewportSize({width,height:width===800?480:800})
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+    const fits=await page.locator('.agenda').evaluate(panel=>{
+      const strip=panel.querySelector('.all-day'),days=panel.querySelector('.days')
+      const box=panel.getBoundingClientRect(),bar=strip.firstElementChild.getBoundingClientRect()
+      const columns=days.querySelectorAll('.day')
+      return box.right<=innerWidth+1&&box.bottom<=innerHeight+1&&
+        [panel,strip,days].every(el=>el.scrollWidth<=el.clientWidth+1)&&
+        strip.scrollHeight>strip.clientHeight&&days.clientHeight>0&&
+        strip.getBoundingClientRect().bottom<=days.getBoundingClientRect().top+1&&
+        Math.abs(bar.right-columns[1].getBoundingClientRect().right)<2
+    })
+    assert(fits,'all-day strip or timed columns overflow at '+width)
+  }
   const card=name=>page.locator('.agenda article').filter({hasText:name}).boundingBox()
   const [mainEvent,overlapOne,overlapTwo,shortOne,shortTwo]=await Promise.all(
     ['Next week event','Overlap one','Overlap two','Short event one','Short event two'].map(card))
