@@ -34,6 +34,7 @@ UID:abc
 RECURRENCE-ID;TZID=Europe/Madrid:20261006T110000
 DTSTART;TZID=Europe/Madrid:20261006T140000
 SUMMARY:Moved
+DESCRIPTION:Read https://example.com/agenda
 END:VEVENT
 BEGIN:VEVENT
 UID:day
@@ -79,7 +80,7 @@ END:VCALENDAR
 	reopened.read(response, request)
 	var restored []appointment
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &restored) != nil ||
-		len(restored) != 2 || restored[0].Title != "Moved" || restored[1].Title != "Meeting" {
+		len(restored) != 2 || restored[0].Title != "Moved" || restored[0].Description != "Read https://example.com/agenda" || restored[1].Title != "Meeting" {
 		t.Fatal("calendar did not restore its saved feed", response.Code, response.Body.String())
 	}
 }

@@ -20,11 +20,12 @@ import (
 )
 
 type appointment struct {
-	Title    string    `json:"title"`
-	Location string    `json:"location,omitempty"`
-	Start    time.Time `json:"start"`
-	End      time.Time `json:"end"`
-	AllDay   bool      `json:"allDay"`
+	Title       string    `json:"title"`
+	Location    string    `json:"location,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Start       time.Time `json:"start"`
+	End         time.Time `json:"end"`
+	AllDay      bool      `json:"allDay"`
 }
 type calendarFeed struct {
 	mu      sync.Mutex
@@ -237,6 +238,7 @@ func calendarAppointments(cal *ical.Calendar, from, to time.Time) []appointment 
 			title = "Busy"
 		}
 		location, _ := event.Props.Text("LOCATION")
+		description, _ := event.Props.Text("DESCRIPTION")
 		uid, _ := event.Props.Text("UID")
 		duration := end.Sub(start)
 		if duration == 0 {
@@ -258,7 +260,7 @@ func calendarAppointments(cal *ical.Calendar, from, to time.Time) []appointment 
 			if !at.Before(to) || !until.After(from) || event.Props.Get("RECURRENCE-ID") == nil && overrides[instance{uid, at.Unix()}] {
 				continue
 			}
-			items = append(items, appointment{title, location, at, until, allDay})
+			items = append(items, appointment{Title: title, Location: location, Description: description, Start: at, End: until, AllDay: allDay})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Start.Before(items[j].Start) })

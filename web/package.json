@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1.0.0",
+    "linkify-it": "^6.1.2",
     "svelte": "^5.46.4"
   },
   "devDependencies": {

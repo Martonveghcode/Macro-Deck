@@ -14,7 +14,8 @@ export async function testWidgets(ctx,link,path){
     mic:{muted:true},volume:{volume:35},
     battery:[{name:'Mouse',level:80,connected:true},{name:'Gamepad',level:15,connected:false}],
     system:{cpu:23,memory:67,gpu:53,vram:22,down:134000,up:4096},
-    calendar:[{title:'Project meeting',calendar:'School',start:new Date(now).toISOString(),end:new Date(now+7200000).toISOString(),location:'Conference room'}],
+    calendar:[{title:'Project meeting',calendar:'School',start:new Date(now).toISOString(),end:new Date(now+7200000).toISOString(),location:'Conference room',
+      description:'Agenda &amp; notes<br><a href="https://example.com/join?a=1&amp;b=2">Join meeting</a> or https://example.org/notes. <a href="javascript:void(0)">Text only</a>'}],
     usage:{open:true,tokens:123,limits:{primary:{usedPercent:22,windowDurationMins:300,resetsAt:now/1000+1200},secondary:{usedPercent:54,windowDurationMins:10080,resetsAt:now/1000+36000}}}
   }
   await page.route('**/api/device/*',r=>r.fulfill({json:values[r.request().url().split('/').pop()]}))
@@ -211,6 +212,16 @@ export async function testWidgets(ctx,link,path){
   assert.match(await details.innerText(),/Conference room/)
   assert.match(await details.innerText(),/School/)
   assert((await details.locator('p').first().innerText()).includes((await meeting.locator('time').innerText()).split(' – ')[0]))
+  const description=details.locator('.description')
+  assert.match(await description.innerText(),/Agenda & notes/)
+  assert.equal(await description.getByRole('link').count(),2)
+  assert.equal(await description.getByText('https://example.org/notes').getAttribute('href'),'https://example.org/notes')
+  await ctx.route('https://example.com/join**',route=>route.fulfill({body:'Meeting'}))
+  const opened=page.waitForEvent('popup')
+  await description.getByRole('link',{name:'Join meeting'}).tap()
+  const linkedPage=await opened
+  assert.equal(linkedPage.url(),'https://example.com/join?a=1&b=2')
+  await linkedPage.close()
   await page.keyboard.press('Escape')
   await details.waitFor({state:'hidden'})
   await nextWeek.click()
