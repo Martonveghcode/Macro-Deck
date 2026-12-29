@@ -5,8 +5,10 @@ import (
 	"context"
 	ical "github.com/emersion/go-ical"
 	"macrodeck/internal/config"
+	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -57,6 +59,39 @@ END:VCALENDAR
 		t.Fatal(items)
 	}
 }
+func TestCalendarWeekRouting(t *testing.T) {
+	s := &Server{host: "127.0.0.1:8768", key: "test-key"}
+	e := &Editor{}
+	e.calendar.file = filepath.Join(t.TempDir(), "disconnected.dpapi")
+	mux := http.NewServeMux()
+	e.deviceRoutes(mux, false)
+	handler := s.guard(mux)
+	const week = "from=2026-10-25T00%3A00%3A00Z&to=2026-11-01T01%3A00%3A00Z"
+	for _, tc := range []struct {
+		method, path, key string
+		want              int
+	}{
+		{"GET", "/api/device/calendar?" + week, s.key, 409},
+		{"GET", "/api/device/calendar?" + week, "", 401},
+		{"GET", "/api/device/calendar?from=2026-10-25T00:00:00Z", s.key, 400},
+		{"GET", "/api/device/calendar?" + week + "&from=2026-10-25T00:00:00Z", s.key, 400},
+		{"GET", "/api/device/calendar?" + week + "&other=value", s.key, 400},
+		{"GET", "/api/device/system?" + week, s.key, 400},
+		{"GET", "/api/device/%63alendar?" + week, s.key, 400},
+		{"POST", "/api/device/calendar?" + week, s.key, 400},
+	} {
+		r := httptest.NewRequest(tc.method, "http://"+s.host+tc.path, nil)
+		if tc.key != "" {
+			r.Header.Set("Authorization", "Bearer "+tc.key)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, w.Code, tc.want)
+		}
+	}
+}
+
 func TestAudioGuard(t *testing.T) {
 	e := &Editor{deck: config.Deck{Display: &config.Display{Widgets: []config.Widget{{Kind: "mic"}}}}}
 	for _, tc := range []struct {

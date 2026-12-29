@@ -24,7 +24,9 @@ export async function testWidgets(ctx,link,path){
     start.setHours(12,0,0,0)
     return {title,start,end:new Date(+start+3600000)}
   })
-  await page.route(/\/api\/device\/calendar\?/,r=>{
+  await page.route(/\/api\/device\/calendar\?/,async r=>{
+    const response=await r.fetch()
+    assert.equal(response.status(),409,await response.text())
     const query=new URL(r.request().url()).searchParams
     const from=new Date(query.get('from')),to=new Date(query.get('to'))
     return r.fulfill({json:otherWeeks.filter(e=>e.end>from&&e.start<to)})

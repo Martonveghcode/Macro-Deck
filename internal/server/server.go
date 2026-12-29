@@ -104,7 +104,8 @@ func originGuard(host string, next http.Handler) http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		if r.URL.RawQuery != "" || r.URL.RawPath != "" || r.URL.ForceQuery {
+		calendarRead := r.Method == http.MethodGet && r.URL.Path == "/api/device/calendar"
+		if r.URL.RawPath != "" || r.URL.ForceQuery || (r.URL.RawQuery != "" && !calendarRead) {
 			http.Error(w, "bad request", 400)
 			return
 		}

@@ -86,9 +86,12 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 }
 
 func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err error) {
-	query := r.URL.Query()
-	if !query.Has("from") && !query.Has("to") {
+	if r.URL.RawQuery == "" {
 		return now.AddDate(0, 0, -8), now.AddDate(0, 0, 9), nil
+	}
+	query, parseErr := url.ParseQuery(r.URL.RawQuery)
+	if parseErr != nil || len(query) != 2 || len(query["from"]) != 1 || len(query["to"]) != 1 {
+		return time.Time{}, time.Time{}, errors.New("Invalid calendar date range.")
 	}
 	from, startErr := time.Parse(time.RFC3339, query.Get("from"))
 	to, endErr := time.Parse(time.RFC3339, query.Get("to"))
