@@ -24,7 +24,7 @@ async function run(deck,check,contextOptions={}){
   await writeFile(profile,JSON.stringify(deck))
   port.close()
   await once(port,'close')
-  const app=spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',profile,'-stdio','-open=false'],{windowsHide:true,stdio:['pipe','pipe','inherit']})
+  const app=spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',profile,'-tray=false','-open=false'],{windowsHide:true,stdio:['pipe','pipe','inherit'],env:{...process.env,LOCALAPPDATA:dir,MACRODECK_HA_TOKEN:''}})
   const exit=once(app,'exit')
   const ctx=await browser.newContext({hasTouch:true,viewport:{width:720,height:440},...contextOptions})
   await ctx.addInitScript(()=>{
@@ -68,7 +68,7 @@ async function run(deck,check,contextOptions={}){
     assert.deepEqual(actions,[])
   }finally{
     await ctx.close()
-    if(app.exitCode===null)app.stdin.end('stop\n')
+    if(app.exitCode===null)app.stdin.end()
     assert.equal((await exit)[0],0)
   }
 }
@@ -241,6 +241,18 @@ try{
     await interval.blur()
     await checkImage(300)
     await checkImage(720)
+    const hide=value=>page.evaluate(hidden=>{
+      Object.defineProperty(document,'hidden',{value:hidden,configurable:true})
+      document.dispatchEvent(new Event('visibilitychange'))
+    },value)
+    let reads=0
+    page.on('request',req=>{if(req.url().includes('/api/background/'))reads++})
+    await hide(true)
+    await page.waitForTimeout(2200)
+    assert.equal(reads,0,'hidden slideshow kept fetching')
+    await hide(false)
+    await checkImage(300)
+    assert.equal(reads,1,'slideshow did not resume cleanly')
     await save(s,click)
     await page.reload({waitUntil:'domcontentloaded'})
     await checkImage(720)

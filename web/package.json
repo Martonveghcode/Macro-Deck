@@ -1,7 +1,7 @@
 {
   "name": "macro-deck",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "scripts": {
     "build": "svelte-check --tsconfig ./tsconfig.json && vite build",
@@ -11,10 +11,12 @@
   "dependencies": {
     "@lucide/svelte": "^1.0.0",
     "linkify-it": "^6.1.2",
+    "markdown-it": "^15.2.2",
     "svelte": "^5.46.4"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "@types/markdown-it": "^14.2.0",
     "playwright": "1.58.2",
     "svelte-check": "^4.3.0",
     "typescript": "~5.9.3",

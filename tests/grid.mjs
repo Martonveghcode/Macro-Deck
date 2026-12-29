@@ -29,6 +29,9 @@ export async function testGrid(ctx,link,path){
     return editor
   }
   async function drag(locator,dx,dy){
+    const board=await page.locator('.shortcuts').boundingBox()
+    dx*=board.width/1294
+    dy*=board.height/692
     const rect=await locator.boundingBox()
     const x=rect.x+rect.width/2,y=rect.y+rect.height/2
     await page.mouse.move(x,y)
@@ -59,11 +62,12 @@ export async function testGrid(ctx,link,path){
   await drag(button(page,'Resize column 1'),31,0)
   await drag(button(page,'Resize row 1'),0,-18)
   const close=(actual,expected)=>assert(Math.abs(actual-expected)<1,actual+' != '+expected)
-  close((await box(0)).width,start.width+31)
-  close((await box(1)).width,neighbor.width-31)
-  close((await box(5)).width,start.width+31)
-  close((await box(0)).height,start.height-18)
-  close((await box(3)).height,start.height-18)
+  const sx=1340/1294,sy=720/692
+  close((await box(0)).width,start.width+31*sx)
+  close((await box(1)).width,neighbor.width-31*sx)
+  close((await box(5)).width,start.width+31*sx)
+  close((await box(0)).height,start.height-18*sy)
+  close((await box(3)).height,start.height-18*sy)
   await page.screenshot({path:'work/grid-dividers.png'})
   await studio.screenshot({path:'work/grid-controls.png'})
   await studio.getByLabel('Snap to grid').uncheck()
@@ -71,11 +75,11 @@ export async function testGrid(ctx,link,path){
   assert.equal(await page.locator('.empty,.grid-lines,.divider').count(),0)
   const first=await box(0),other=await box(1)
   await drag(tile(0).locator('.move-zone'),13,17)
-  close((await box(0)).x,first.x+13)
-  close((await box(0)).y,first.y+17)
+  close((await box(0)).x,first.x+13*sx)
+  close((await box(0)).y,first.y+17*800/692)
   await drag(tile(0).locator('.grip.se'),15,-7)
-  close((await box(0)).width,first.width+15)
-  close((await box(0)).height,first.height-7)
+  close((await box(0)).width,first.width+15*sx)
+  close((await box(0)).height,first.height-7*800/692)
   assert.deepEqual(await box(1),other)
   await click('Widgets')
   await click('Clock')
@@ -86,6 +90,7 @@ export async function testGrid(ctx,link,path){
   await click('Spotify')
   await studio.getByLabel('Floating').uncheck()
   await studio.getByLabel('Background',{exact:true}).fill('#293e52')
+  await page.locator('.media').waitFor()
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.media')).getPropertyValue('--widget-fill').trim()==='#293e52')
   await click('Layout')
   await click('Slot 13')

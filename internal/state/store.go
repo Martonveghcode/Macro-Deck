@@ -3,6 +3,7 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
 	"macrodeck/internal/config"
 	"macrodeck/internal/home"
@@ -43,14 +44,19 @@ type Event struct {
 	Data any    `json:"data"`
 }
 type Store struct {
-	mu   sync.Mutex
-	seq  uint64
-	now  Snapshot
-	subs map[chan []byte]struct{}
+	mu        sync.Mutex
+	seq       uint64
+	now       Snapshot
+	subs      map[chan []byte]struct{}
+	mediaSubs map[chan []byte]struct{}
+	demand    chan context.Context
+	stopMedia context.CancelFunc
+	mediaSeq  uint64
+	latest    *Media
 }
 
 func New(d config.Deck) *Store {
-	return &Store{now: Snapshot{Profile: d.Profile, PressEffect: d.PressEffect, Tabs: d.PublicTabs(), Markets: d.Markets, Live: d.Live, Slots: d.Layout(), Display: d.Display.Public(), Home: d.Home, Revision: 1, Results: map[string]Result{}}, subs: map[chan []byte]struct{}{}}
+	return &Store{mediaSubs: map[chan []byte]struct{}{}, demand: make(chan context.Context, 1), now: Snapshot{Profile: d.Profile, PressEffect: d.PressEffect, Tabs: d.PublicTabs(), Markets: d.Markets, Live: d.Live, Slots: d.Layout(), Display: d.Display.Public(), Home: d.Home, Revision: 1, Results: map[string]Result{}}, subs: map[chan []byte]struct{}{}}
 }
 func (s *Store) Settings(d config.Deck, revision uint64) {
 	s.mu.Lock()
@@ -67,9 +73,23 @@ func (s *Store) Home(v home.View) {
 func (s *Store) Media(m Media) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if m != s.now.Media {
-		s.now.Media = m
-		s.publish("media", m)
+	if len(s.mediaSubs) == 0 || s.latest != nil && m == *s.latest {
+		return
+	}
+	s.latest = &m
+	s.mediaSeq++
+	payload, _ := json.Marshal(Event{s.mediaSeq, "media", m})
+	for ch := range s.mediaSubs {
+		select {
+		case ch <- payload:
+		default:
+			// Only the latest track matters.
+			select {
+			case <-ch:
+			default:
+			}
+			ch <- payload
+		}
 	}
 }
 func (s *Store) Result(r Result) {
@@ -118,6 +138,41 @@ func (s *Store) publish(kind string, value any) {
 			// A slow reader will reconnect with a fresh snapshot.
 			close(ch)
 			delete(s.subs, ch)
+		}
+	}
+}
+
+// A media stream exists only while a visible dashboard needs Spotify.
+// Share one Windows monitor across all such displays.
+func (s *Store) MediaDemand() <-chan context.Context { return s.demand }
+func (s *Store) SubscribeMedia() (<-chan []byte, func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.mediaSubs) >= 16 {
+		return nil, nil
+	}
+	if len(s.mediaSubs) == 0 {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.stopMedia = cancel
+		select {
+		case <-s.demand:
+		default:
+		}
+		s.demand <- ctx
+	}
+	ch := make(chan []byte, 1)
+	s.mediaSubs[ch] = struct{}{}
+	if s.latest != nil {
+		data, _ := json.Marshal(Event{s.mediaSeq, "media", s.latest})
+		ch <- data
+	}
+	return ch, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.mediaSubs, ch)
+		if len(s.mediaSubs) == 0 {
+			s.stopMedia()
+			s.latest = nil
 		}
 	}
 }

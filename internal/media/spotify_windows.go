@@ -46,13 +46,49 @@ func (p *Player) Done() <-chan struct{} { return p.done }
 // All objects are acquired, consumed and released on the same MTA thread.
 func (p *Player) Run(ctx context.Context, publish func(state.Media)) error {
 	defer close(p.done)
+	return p.run(ctx, publish)
+}
+func (p *Player) RunOnDemand(ctx context.Context, store *state.Store) error {
+	defer close(p.done)
 	for {
-		err := p.monitor(ctx, publish)
+		select {
+		case <-ctx.Done():
+			return nil
+		case cmd := <-p.commands:
+			cmd.reply <- ErrUnavailable
+		case demand := <-store.MediaDemand():
+			if demand.Err() != nil {
+				continue
+			}
+			active, cancel := context.WithCancel(demand)
+			stop := context.AfterFunc(ctx, cancel)
+			err := p.run(active, func(m state.Media) {
+				if active.Err() == nil {
+					store.Media(m)
+				}
+			})
+			stop()
+			cancel()
+			if err != nil {
+				return err
+			}
+		}
+	}
+}
+func (p *Player) run(ctx context.Context, publish func(state.Media)) error {
+	var filter windowFilter
+	send := func(m state.Media) {
+		if filter.accept(m.Open, time.Now()) {
+			publish(m)
+		}
+	}
+	for {
+		err := p.monitor(ctx, send)
 		if ctx.Err() != nil {
 			return nil
 		}
 		slog.Warn("Restarting Windows media monitor", "error", err)
-		publish(windowMedia())
+		send(windowMedia())
 		select {
 		case <-ctx.Done():
 			return nil
@@ -125,7 +161,7 @@ func (p *Player) monitor(ctx context.Context, publish func(state.Media)) error {
 	}
 	update()
 	// Windows can miss events after startup, sleep, or a Spotify restart.
-	tick := time.NewTicker(2 * time.Second)
+	tick := time.NewTicker(4 * time.Second)
 	defer tick.Stop()
 	checks := 0
 	for {
@@ -135,8 +171,12 @@ func (p *Player) monitor(ctx context.Context, publish func(state.Media)) error {
 		case <-tick.C:
 			checks++
 			if !previous.Open || !previous.Available || checks%5 == 0 {
+				// Even when the first missing window was suppressed by
+				// the transition filter, it still needs a confirming sample.
 				if previous.Open || windowMedia().Open {
 					update()
+				} else {
+					publish(state.Media{})
 				}
 			} else {
 				refresh()
@@ -156,6 +196,26 @@ func (p *Player) monitor(ctx context.Context, publish func(state.Media)) error {
 			cmd.reply <- control(cmd.ctx, current, cmd.name)
 		}
 	}
+}
+
+// Ignore brief missing window captions during song transitions and session resets.
+type windowFilter struct {
+	open    bool
+	missing time.Time
+}
+
+func (f *windowFilter) accept(open bool, now time.Time) bool {
+	if !open && f.open {
+		if f.missing.IsZero() {
+			f.missing = now
+		}
+		if now.Sub(f.missing) < 3*time.Second {
+			return false
+		}
+	}
+	f.open = open
+	f.missing = time.Time{}
+	return true
 }
 func isSpotify(id string) bool {
 	id = strings.ToLower(id)

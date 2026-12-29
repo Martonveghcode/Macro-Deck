@@ -46,3 +46,14 @@ func TestFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestBriefWindowLoss(t *testing.T) {
+	var f windowFilter
+	now := time.Now()
+	if !f.accept(true, now) || f.accept(false, now) || f.accept(false, now.Add(time.Second)) || !f.accept(true, now.Add(2*time.Second)) {
+		t.Fatal("transient window loss closed Spotify")
+	}
+	if f.accept(false, now.Add(3*time.Second)) || !f.accept(false, now.Add(7*time.Second)) {
+		t.Fatal("persistent close not reported")
+	}
+}

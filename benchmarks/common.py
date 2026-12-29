@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / 'outputs' / 'MacroDeck.exe'
+EXE = ROOT / 'work' / 'MacroDeckBench.exe'
 DEST = ROOT / 'benchmarks' / 'raw-v2'
 DEST.mkdir(exist_ok=True)
 CORES = psutil.cpu_count()

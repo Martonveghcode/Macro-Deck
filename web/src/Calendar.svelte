@@ -3,11 +3,16 @@
   import {CalendarDays,ChevronLeft,ChevronRight,RefreshCw} from '@lucide/svelte'
   import {api} from './api'
   import {descriptionParts} from './calendarDescription'
+  import {widgetPoll,widgetRead} from './widgetPoll'
   import {part,spacing} from './design'
   import type {Widget} from './model'
   import Glyph from './Glyph.svelte'
   let {w}:{w:Extract<Widget,{kind:'calendar'}>}=$props()
-  type Appointment={calendar?:string,title:string,location?:string,description?:string,start:string,end:string,allDay:boolean}
+  function ink(hex:string){
+    const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+    return .2126*r+.7152*g+.0722*b>.18?'#101318':'#fff'
+  }
+  type Appointment={color?:string,calendar?:string,title:string,location?:string,description?:string,start:string,end:string,allDay:boolean}
   type CalendarEvent=Omit<Appointment,'start'|'end'>&{start:Date,end:Date}
   type Placement={event:CalendarEvent,start:number,end:number,column:number}
 
@@ -90,7 +95,9 @@
         refreshError=''
       }
       try{
-        const entries=await api<Appointment[]>(requestPath,force?'POST':'GET',undefined,{},request.signal)
+        const entries=force
+          ?await api<Appointment[]>(requestPath,'POST',undefined,{},request.signal)
+          :await widgetRead<Appointment[]>(requestPath,request.signal)
         if(!request.signal.aborted){
           result={path:requestPath,entries,notice:''}
           refreshError=''
@@ -109,10 +116,8 @@
       }
     }
     refreshCalendar=()=>void read(true)
-    void read()
-    channel.onmessage=()=>void read()
-    const refresh=setInterval(()=>{if(!document.hidden)void read()},60000)
-    return ()=>{clearInterval(refresh);controller?.abort();channel.close()}
+    const stop=widgetPoll(channel,read,300000)
+    return ()=>{stop();controller?.abort()}
   })
   const schedule=$derived.by(()=>{
     const hours=a.range==='hour'?1:a.range==='two'?2:0
@@ -155,7 +160,7 @@
 </script>
 {#snippet card(e:CalendarEvent,column?:number,row?:string)}
   <button type="button" class="timed-event" popovertarget={detailsId} onclick={()=>selectedEvent=e}
-    style={part(w,'event')} style:grid-column={column} style:grid-row={row}>
+    title={e.calendar} style={part(w,'event')} style:grid-column={column} style:grid-row={row} style:--calendar={e.color||'#4285f4'} style:--ink={ink(e.color||'#4285f4')}>
     <time style={part(w,'time')}>{time(e.start)+' – '+time(e.end)}</time>
     <strong style={part(w,'name')}>{e.title}</strong>
     {#if e.location}<small style={part(w,'location')}>{e.location}</small>{/if}
@@ -190,7 +195,7 @@
       <div class="all-day" role="group" aria-label="All-day events">
         {#each schedule.bars as {event,column,start,end}}
           <button type="button" class="bar" popovertarget={detailsId} onclick={()=>selectedEvent=event}
-            style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined}
+            style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined} style:--calendar={event.color||'#4285f4'} style:--ink={ink(event.color||'#4285f4')}
             title={[event.title,event.location].filter(Boolean).join(' · ')}>
             {#if a.layout!=='columns'}{dates.formatRange(start,end)} · {/if}
             <strong style={part(w,'name')}>{event.title}</strong>
@@ -279,9 +284,12 @@
   }
   .time-slot{display:grid;grid-template-columns:repeat(var(--lanes),minmax(0,1fr));gap:.22em;min-width:0;overflow-x:auto;scrollbar-width:thin}
   .day>b,small,time{font-size:.84em}
-  .timed-event{align-items:start;justify-content:stretch;text-align:start;background:#ffffff0b;border-left:.18em solid var(--highlight);padding:.5em;gap:.2em;border-radius:.32em;overflow-wrap:anywhere}
+  .timed-event{align-items:start;justify-content:stretch;text-align:start;background:#ffffff0b;padding:.5em;gap:.2em;border-radius:.32em;overflow-wrap:anywhere}
+  .columns .timed-event{background:var(--calendar);color:var(--ink)}
+  .columns .timed-event :is(time,small){color:inherit}
+  .agenda:not(.columns) .timed-event{border-left:.25em solid var(--calendar);padding-left:.6em}
   .list .timed-event{grid-template-columns:minmax(0,30%) minmax(0,1fr)}
   .list small{grid-column:2}
-  .strip .timed-event{background:none;border-left:0;border-bottom:1px solid #ffffff20;padding-left:0}
+  .strip .timed-event{background:none;border-bottom:1px solid #ffffff20;padding-left:0}
   small{color:var(--secondary)}
 </style>

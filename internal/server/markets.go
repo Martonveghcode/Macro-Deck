@@ -65,14 +65,17 @@ func (e *Editor) marketData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Request quotes in batches of 12 or fewer", 400)
 		return
 	}
-	reply(w, 200, e.markets.load(settings))
+	reply(w, 200, e.markets.load(r.Context(), settings))
 }
 
 // A single refresh runs at a time across paired browsers. Cache individual
 // symbols so switching tabs or editing a watchlist reuses existing quotes.
-func (c *marketCache) load(m config.MarketSettings) marketSnapshot {
+func (c *marketCache) load(parent context.Context, m config.MarketSettings) marketSnapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if parent.Err() != nil {
+		return marketSnapshot{}
+	}
 	if c.values == nil {
 		c.values = map[string]cachedQuote{}
 	}
@@ -91,7 +94,7 @@ func (c *marketCache) load(m config.MarketSettings) marketSnapshot {
 		}
 		return v.updated.Add(interval)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(parent, 3500*time.Millisecond)
 	defer cancel()
 	client := c.client
 	if client == nil {
@@ -112,6 +115,9 @@ func (c *marketCache) load(m config.MarketSettings) marketSnapshot {
 			defer wg.Done()
 			limit <- struct{}{}
 			defer func() { <-limit }()
+			if parent.Err() != nil {
+				return
+			}
 			q := fetchQuote(ctx, client, s)
 			if q.Price <= 0 && old.quote.Price > 0 {
 				q = old.quote
@@ -121,6 +127,10 @@ func (c *marketCache) load(m config.MarketSettings) marketSnapshot {
 		}()
 	}
 	wg.Wait()
+	// Never cache a failed quote when the display has left this tab.
+	if parent.Err() != nil {
+		return marketSnapshot{}
+	}
 	for _, q := range next.Quotes {
 		if !now.Before(expiry(c.values[q.Symbol])) {
 			entry := cachedQuote{q, now}
@@ -155,7 +165,7 @@ func (e *Editor) searchMarkets(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid query", 400)
 		return
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroDeck/1.0")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroDeck/2.2")
 	client := e.markets.client
 	if client == nil {
 		client = quotesClient
@@ -200,7 +210,7 @@ func fetchQuote(ctx context.Context, client *http.Client, symbol string) quote {
 	if err != nil {
 		return q
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroDeck/1.0")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroDeck/2.2")
 	res, err := client.Do(req)
 	if err != nil {
 		return q

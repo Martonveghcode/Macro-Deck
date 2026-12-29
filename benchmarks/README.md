@@ -11,7 +11,7 @@ python -m pip install -r benchmarks/requirements.txt
 .\scripts\benchmark.ps1
 ```
 
-The Python scripts use Windows process counters, Arial fonts and local Chromium. The full command replaces files in `benchmarks/raw-v2` and `reports/Macro-Deck-v2.pdf`. Archive a previous run before rerunning. The output describes the supplied reference profile and validation run. Repeat the checks and review the narrative if you change the hardware, release, deck, port, tests or sampling plan.
+The benchmark script compiles a separate `work/MacroDeckBench.exe` with the `decktools` build tag to enable the traffic counters. The Python scripts use Windows process counters, Arial fonts and local Chromium. The full command replaces files in `benchmarks/raw-v2` and `reports/Macro-Deck-v2.pdf`. Archive a previous run before rerunning. The output describes the supplied reference profile and validation run. Repeat the checks and review the narrative if you change the hardware, release, deck, port, tests or sampling plan.
 
 Use `-Smoke` for two short checks under `work`. The defaults use 600 seconds without a browser, 1,200 seconds with the dashboard, and a 5-second interval. Use `-AloneSeconds`, `-ConnectedSeconds` and `-Interval` to change those values in whole seconds. Durations must be multiples of the interval. Use at least 60 seconds for each phase when comparing the first and last 12 measurements. Additional action and recovery runs take about six minutes. Run only one measurement suite at a time.
 

@@ -127,3 +127,33 @@ func TestScenePathsStayLocal(t *testing.T) {
 		t.Fatal("scene redaction changed local source or exposed path")
 	}
 }
+
+func TestFloatingAndTaskOptions(t *testing.T) {
+	d := baseline(t)
+	d.Defaults()
+	clock := &d.Display.Tiles[len(d.Display.Tiles)-2]
+	clock.Surface = "transparent"
+	clock.X, clock.Y = 1100, -50
+	d.Display.Widgets = []Widget{
+		{ID: "task", Kind: "tasks", Frame: Frame{0, 0, 180, 240}, TaskLists: []string{"demo-1", "demo-2"}},
+		{ID: "news", Kind: "news", Topic: "Test", Frame: Frame{0, 0, 180, 240}, HideSources: true, SiteCount: 3},
+		{ID: "volume", Kind: "volume", Step: 5, Frame: Frame{0, 0, 180, 240}, PanelStyle: PanelStyle{ControlStyle: "glass"}},
+	}
+	if err := d.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for i, invalid := range []func(){
+		func() { d.Display.Widgets[0].TaskLists[0] = "../test" },
+		func() { d.Display.Widgets[1].SiteCount = 11 },
+		func() { d.Display.Widgets[2].ControlStyle = "unknown" },
+		func() { clock.Surface = "" },
+	} {
+		invalid()
+		if d.Validate() == nil {
+			t.Fatalf("invalid option %d accepted", i)
+		}
+		d.Display.Widgets[0].TaskLists[0] = "demo-1"
+		d.Display.Widgets[1].SiteCount = 3
+		d.Display.Widgets[2].ControlStyle = "glass"
+	}
+}

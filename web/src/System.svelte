@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {Widget} from './model'
-  import {api} from './api'
+  import {afterVisible,widgetRead} from './widgetPoll'
   import {part,spacing} from './design'
   let {w}:{w:Extract<Widget,{kind:'system'}>}=$props()
   type Sample=Record<string,number>
@@ -18,16 +18,16 @@
       if(controller.signal.aborted)return
       try{
         if(!document.hidden){
-          const sample=await api<Sample>('device/system','GET',undefined,{},controller.signal)
+          const sample=await widgetRead<Sample>('device/system',controller.signal)
           if(controller.signal.aborted)return
           samples=[...samples.slice(-299),sample]
           failed=false
         }
-      }catch{failed=true}
+      }catch{if(!controller.signal.aborted)failed=true}
       if(!controller.signal.aborted)timer=setTimeout(read,interval*1000)
     }
-    void read()
-    return ()=>{controller.abort();clearTimeout(timer)}
+    const cancel=afterVisible(()=>void read())
+    return ()=>{cancel();controller.abort();clearTimeout(timer)}
   })
   function format(k:string,v?:Sample){
     if(v?.[k]==null)return '—'

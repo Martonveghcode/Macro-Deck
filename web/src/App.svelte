@@ -4,11 +4,13 @@
   import Device from './Device.svelte'
   import Glyph from './Glyph.svelte'
   import {part,spacing,dayChoice} from './design'
-  import News from './News.svelte'
-  import {items,visible,placement,floating,fill,panel as widgetStyle,radius,title} from './widgets'
+  import Tasks from './Tasks.svelte'
+  import PromptStatus from './PromptStatus.svelte'
+  import {items,visible,floating,tightPanel,fill,panel as widgetStyle,radius,title} from './widgets'
   import Stocks from './Stocks.svelte'
   import { STOCKS,overlap } from './model'
   import WidgetFrame from './WidgetFrame.svelte'
+  import {afterVisible} from './widgetPoll'
   import {watchQuotes} from './quotes.svelte'
   import {animatePress} from './press'
   import Clock from './Clock.svelte'
@@ -16,7 +18,7 @@
   import {arrange, type Tracks} from './grid'
   import Home from './Home.svelte'
   import Photo from './Photo.svelte'
-  import Backdrop from './backgrounds/Backdrop.svelte'
+  import Backdrop from './backgrounds/Background.svelte'
   import { connect, execute, api, openEditor, remote, type Snapshot, type Result } from './api'
   import PairDisplay from './PairDisplay.svelte'
   import { clone, icons, geometry, defaults, calibratedSize, screenKey, W,H, type Preview, type Rect,type Frame,type Item } from './model'
@@ -42,15 +44,44 @@
   const ratio=$derived(preview?target.ratio:67/40)
   const fit=$derived(Math.min(width,height*ratio))
   const size=$derived(preview?Math.min(fit,target.width):fit)
-  const player=$derived(deck?.media)
+  let awake=$state(!document.hidden)
+  let liveMedia=$state<Snapshot['media']>()
+  const home=$derived(lab?.home||deck?.home)
+  const isHome=$derived(screen==='home'&&home?.enabled)
+  const player=$derived(liveMedia)
   const songTitle=$derived(player?.title?.replace(/\s+[([](?:with |feat\.? |ft\.? |featuring ).+[)\]]$/i,'')||'No track playing')
   const playing=$derived(player?.playback==='playing')
   const display=$derived(lab?.display||current?.display||defaults())
   const list=$derived(items(display))
   const arranging=$derived(!!lab?.widgetEdit||!!lab?.edit&&!lab?.grid)
-  const widgets=$derived(visible(display,!!(player?.open??player?.available),lab?.widgetEdit?lab.widgetId:undefined))
+  let usageOpen=$state(true)
+  const widgets=$derived(!awake||isHome?[]:visible(display,player?.open??player?.available,lab?.widgetEdit?lab.widgetId:undefined,arranging||usageOpen))
   const chrome=$derived(display.chrome)
+  const watchMedia=$derived(!!deck&&awake&&!isHome&&!display.hideMedia&&!display.tiles.at(-1)?.hidden)
+  $effect(()=>{
+    if(!watchMedia){liveMedia=undefined;return}
+    return afterVisible(()=>connect(event=>{if(event.kind==='media')liveMedia=event.data},()=>{
+      liveMedia={open:false,available:false,title:'',artist:'',playback:''}
+    },'media'))
+  })
   let now=$state(new Date())
+  $effect(()=>{
+    if(!awake)return
+    const timed=base?.scenes?.length&&base.rotation==='interval'
+    const interval=timed?(base.every||60)*1000:0
+    const daily=base?.rotation==='daily'||[deck,...deck?.tabs||[]].some(t=>t?.display?.switchAt?.length)
+    if(!timed&&!daily)return
+    let timer:ReturnType<typeof setTimeout>
+    function tick(){
+      now=new Date()
+      const at=Date.now()
+      const nextScene=interval?interval-at%interval:Infinity
+      const nextMinute=daily?60000-at%60000:Infinity
+      timer=setTimeout(tick,Math.min(nextScene,nextMinute)+5)
+    }
+    tick()
+    return ()=>clearTimeout(timer)
+  })
   let lastSwitch=''
   $effect(()=>{
     if(!deck||lab)return
@@ -72,10 +103,9 @@
   })
   const wallpaper=$derived(scene&&base?{...scene.options,fade:base.fade,zoom:base.zoom,zoomSeconds:base.zoomSeconds}:base)
   const artwork=$derived(!!wallpaper&&(!!scene||wallpaper.mode!=='solid'||wallpaper.snow.enabled))
-  const home=$derived(lab?.home||deck?.home)
-  const buttons=$derived(lab?.slots||current?.slots||[])
+  const buttons=$derived(display.noGrid?[]:lab?.slots||current?.slots||[])
   const count=$derived(buttons.length)
-  const isHome=$derived(screen==='home'&&home?.enabled)
+  const emptyTab=$derived(!buttons.some(Boolean))
   const legacy=$derived((lab?.markets??deck?.markets)?.symbols||[])
   const savedSymbols=$derived.by(()=>{
     if(!deck)return new Set<string>()
@@ -87,9 +117,9 @@
     return symbols
   })
   const feedKey=$derived.by(()=>{
-    if(isHome||!deck)return ''
+    if(!awake||isHome||!deck)return ''
     const symbols=new Set(widgets.flatMap(w=>w.kind==='stocks'?w.stocks.symbols:[]))
-    if(buttons.some(b=>b?.id===STOCKS))for(const s of legacy)symbols.add(s)
+    if(buttons.some((b,i)=>b?.id===STOCKS&&display.tiles[i]&&!display.tiles[i].hidden))for(const s of legacy)symbols.add(s)
     const requested=[...symbols].filter(s=>savedSymbols.has(s)).sort()
     return requested.length?[deck.revision,...requested].join(','):''
   })
@@ -164,7 +194,7 @@
     const element=e.currentTarget as HTMLElement
     element.focus({preventScroll:true})
     element.setPointerCapture(e.pointerId)
-    const board=element.closest('.board')!.getBoundingClientRect()
+    const board=element.closest('.shortcuts')!.getBoundingClientRect()
     drag={id:index,x:e.clientX,y:e.clientY,scaleX:W/board.width,scaleY:H/board.height,op,tiles:clone(display.tiles),pointer:e.pointerId}
   }
   function move(e:PointerEvent){
@@ -187,18 +217,18 @@
     const scale=t.shape==='circle'?Math.min(1,Math.min(w,h)/150):Math.min(1,w/165,h/133)
     return 'left:'+t.x/W*100+'%;top:'+t.y/H*100+'%;width:'+t.width/W*100+'%;height:'+t.height/H*100+'%;--pad-gap:'+gap/40+'em;--curve:'+r/20+'em;--scale:'+scale+';--accent-tile:'+display.accent
   }
-  function widgetScale(w:Item,f:Frame){
-    const gap=floating(w)?0:display.gap
-    const width=f.width-gap,height=f.height-gap
-    if(w.kind==='spotify')return Math.min(width/322,height/(player?.artwork&&!widgetStyle(w).parts?.cover?.hidden?358:160))
+  function widgetScale(w:Item,f:Frame,windowWidth:number,windowHeight:number){
+    const width=f.width*(preview?size:windowWidth)/W
+    const height=f.height*(preview?size/ratio:windowHeight)/H
+    const unit=size/67
+    if(w.kind==='spotify')return Math.min(width/12,height/(player?.artwork&&!widgetStyle(w).parts?.cover?.hidden?18.5:7.8))/unit
     const stacked=display.clockStyle==='stacked'
-    const cw=display.hideTime?(display.hideDate?220:318):stacked?(display.hideDate?200:318):display.twelveHour?378:324
+    const cw=display.hideTime?(display.hideDate?220:230):stacked?(display.hideDate?200:318):display.twelveHour?378:324
     const ch=(display.hideDial?0:220)+(display.hideTime?0:stacked?188:104)+(display.hideDate?0:35)
-    return Math.min(width/cw,height/Math.max(1,ch))*(display.clockSize||100)/100
+    return 20/unit*Math.min(width/cw,height/Math.max(1,ch))*(display.clockSize||100)/100
   }
   onMount(()=>{
-    const tick=()=>now=new Date()
-    const timer=setInterval(tick,1000)
+    const tick=()=>{awake=!document.hidden;if(awake)now=new Date()}
     document.addEventListener('visibilitychange',tick)
     const resize=()=>{
       width=window.visualViewport?.width??window.innerWidth;height=window.visualViewport?.height??window.innerHeight
@@ -213,11 +243,11 @@
         deck=event.data;online=true;feedback={}
         for(const f of Object.values(deck.results))if(f.status==='running')show(f)
       }else if(event.kind==='home'&&deck)deck.connection=event.data
-      else if(event.kind==='media'&&deck)deck.media=event.data
+      else if(event.kind==='media'&&watchMedia)liveMedia=event.data
       else if(event.kind==='result')show(event.data)
     },auth=>{online=false;locked=auth})
     return ()=>{
-      clearInterval(timer);document.removeEventListener('visibilitychange',tick)
+      document.removeEventListener('visibilitychange',tick)
       close();timers.forEach(t=>clearTimeout(t))
       window.removeEventListener('resize',resize);window.removeEventListener('focus',resize)
       window.visualViewport?.removeEventListener('resize',resize)
@@ -234,7 +264,7 @@
     <p>{locked?'Open the dashboard from the Macro Deck tray icon on this PC.':'Connecting to the local deck…'}</p>
   </section>
 {:else}
-  <main class={{preview,artwork}} style:width={size+'px'} style:height={size/ratio+'px'} style:font-size={size/67+'px'}
+  <main class={{preview,artwork}} style:width={(preview?size:width)+'px'} style:height={(preview?size/ratio:height)+'px'} style:font-size={size/67+'px'}
     style:--tile-opacity={(wallpaper?.tileOpacity??100)+'%'}
     style:--highlight={display.accent} style:--bg={scene?.color||display.background} style:--pad={display.surface}
     style:--button-icon={display.iconSize/20+'em'} style:--button-label={display.fontSize/20+'em'}>
@@ -258,10 +288,11 @@
       <Home {chrome} options={home} connection={deck.connection} {feedback} {online} {run}/>
     {:else}
       <div class={['board',{editing:arranging||lab?.edit,free:display.free}]}>
+        <div class="shortcuts">
         {#each (interim||display.tiles).slice(0,count) as t,i}
           {const b=$derived(buttons[i])}
           {const f=$derived(b?feedback[b.id]:null)}
-          {const hide=$derived(t.hidden||!b&&(display.hideEmpty||widgets.some(w=>overlap(placement(display,w),t))))}
+          {const hide=$derived(t.hidden||!b&&(emptyTab&&!arranging||display.hideEmpty||chrome?.parts?.empty?.hidden||widgets.some(w=>overlap(w.frame,t))))}
           {#if (!hide||lab?.edit)&&!(display.free&&i<count&&!b)}
             <div class={['tile',{customFill:t.opacity!=null,selected:lab?.edit&&!lab.grid&&selected===i,hidden:hide,circular:t.shape==='circle',logo:t.shape==='logo',bare:t.surface==='transparent'}]}
               data-slot={i} style={place(t)} style:--tile-opacity={t.opacity!=null?t.opacity+'%':undefined} style:--tile-surface={t.surface||undefined}>
@@ -295,50 +326,57 @@
             </div>
           {/if}
         {/each}
+        {#if lab?.edit&&lab.grid&&!display.free&&!display.noGrid}
+          <GridLines tracks={display} preview={v=>interim=v?arrange(display.tiles,v):undefined} commit={changeTracks}/>
+        {/if}
+        </div>
         {#each widgets as w (active+':'+w.id)}
-          {const host=$derived(placement(display,w))}
+          {const host=$derived(w.frame)}
           {const bare=$derived(floating(w))}
           {const builtin=$derived(w.kind==='clock'||w.kind==='spotify')}
-          <WidgetFrame frame={host} edit={arranging} selected={!!lab?.widgetEdit&&lab.widgetId===w.id} passive={!arranging&&(lab?.edit||w.kind==='clock')}
+          <WidgetFrame tight={tightPanel(w)} frame={host} edit={arranging} selected={!!lab?.widgetEdit&&lab.widgetId===w.id} passive={!arranging&&(lab?.edit||w.kind==='clock')}
             remove={()=>send({type:'widget',id:w.id,tab:active,remove:true})} label={title(w,list).toLowerCase()} select={()=>send({type:'widget',id:w.id,tab:active})}
             commit={frame=>{Object.assign(host,frame);send({type:'widget',id:w.id,tab:active,frame})}}>
             {#snippet children(frame)}
               {const skin=$derived(widgetStyle(w))}
               <div class={['widget-body',{bare,builtin,floating:bare}]}
                 style:--widget-fill={fill(w)} style:--widget-opacity={(widgetStyle(w).opacity??(builtin&&artwork?wallpaper?.tileOpacity:undefined)??100)+'%'}
-                style:--widget-radius={radius(w,display)/20+'em'} style:--widget-gap={builtin&&!bare?display.gap/40+'em':'0px'}
-                style:--scale={builtin?widgetScale(w,frame):1}>
+                style:--widget-radius={radius(w,display)/20+'em'}
+                style:--scale={builtin?widgetScale(w,frame,width,height):1}>
                 {#if w.kind==='stocks'}
                   <Stocks style={skin} options={w.stocks} {frame} {feed} transparent={bare}/>
-                {:else if w.kind==='news'}
-                  <News widget={w} tab={active} disabled={!online||!!lab?.edit||!!lab?.widgetEdit}
-                    test={!!lab?.test||!deck?.live} saved={!!current?.display?.widgets?.some(i=>i.kind==='news'&&i.id===w.id&&i.topic===w.topic)}/>
+                {:else if w.kind==='news'||w.kind==='output'}
+                  {#await import('./News.svelte') then {default:News}}
+                  <News widget={w} widgets={display.widgets||[]} tab={active} disabled={!online||!!lab?.edit||!!lab?.widgetEdit}
+                    test={!!lab?.test||!deck?.live} saved={!!current?.display?.widgets?.some(i=>i.kind==='news'&&w.kind==='news'&&i.id===w.id&&i.topic===w.topic&&i.model===w.model&&i.output===w.output&&i.hideSources===w.hideSources&&i.siteCount===w.siteCount)}/>
+                  {/await}
+                {:else if w.kind==='prompt'}
+                  <PromptStatus {w} {frame}/>
+                {:else if w.kind==='tasks'}
+                  <Tasks {w} disabled={!online||!!lab?.edit||!!lab?.widgetEdit} test={!!lab?.test||!deck?.live}/>
                 {:else if w.kind==='clock'}
                   <Clock options={display} style={skin}/>
                 {:else if w.kind==='spotify'}
                 <section style={spacing(skin)} class="media panel"  aria-label="Spotify">
                   {#if player?.available&&player.artwork}<img style={part(skin,'cover')} class="cover"  alt="" src={player.artwork}/>{/if}
                   <div class="song" aria-live="polite">
-                    <strong style={part(skin,'title')} title={player?.title}>{mediaResult&&failed(mediaResult)?mediaResult.message||message[mediaResult.status]:player?.title?songTitle:player?.available?'No track playing':player?.open?'Start playback in Spotify':'Spotify preview'}</strong>
+                    <strong style={part(skin,'title')} title={player?.title}>{mediaResult&&failed(mediaResult)?mediaResult.message||message[mediaResult.status]:player?.title?songTitle:player?.available?'No track playing':player?.open?'Start playback in Spotify':'Open Spotify to play music'}</strong>
                     {#if player?.artist}<span style={part(skin,'artist')}>{player.artist}</span>{/if}
                   </div>
-                  <div class="transport" style:--skip-back={mediaColors?.previous} style:--skip-forward={mediaColors?.next}
+                  <div data-controls={skin.controlStyle} class="transport" style:--skip-back={mediaColors?.previous} style:--skip-forward={mediaColors?.next}
                     style:--play={mediaColors?.play} style:--disc={mediaColors?.disc}>
                     <button disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} style={part(skin,'previous')} aria-label="Previous track"  onclick={()=>run('media:previous')}><Glyph value={skin.parts?.previous}><SkipBack/></Glyph></button>
-                    <button style={part(skin,'play')} class="primary"  disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} aria-label={playing?'Pause':'Play'} onclick={()=>run('media:toggle')}><Glyph value={skin.parts?.play}>{#if playing}<Pause/>{:else}<Play/>{/if}</Glyph></button>
+                    <button style={part(skin,'play')+(playing?';'+part(skin,'pause'):'')} class="primary"   disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} aria-label={playing?'Pause':'Play'} onclick={()=>run('media:toggle')}><Glyph value={playing&&skin.parts?.pause?.glyph?skin.parts.pause:skin.parts?.play}>{#if playing}<Pause/>{:else}<Play/>{/if}</Glyph></button>
                     <button disabled={!online||!player?.available||lab?.edit||lab?.widgetEdit} style={part(skin,'next')} aria-label="Next track"  onclick={()=>run('media:next')}><Glyph value={skin.parts?.next}><SkipForward/></Glyph></button>
                   </div>
                 </section>
                 {:else}
-                  <Device {w} edit={arranging} disabled={!online||!!lab?.edit||!!lab?.widgetEdit} test={!!lab?.test||!deck?.live}/>
+                  <Device {w} onUsage={open=>usageOpen=open} edit={arranging} disabled={!online||!!lab?.edit||!!lab?.widgetEdit} test={!!lab?.test||!deck?.live}/>
                 {/if}
               </div>
             {/snippet}
           </WidgetFrame>
         {/each}
-        {#if lab?.edit&&lab.grid&&!display.free}
-          <GridLines tracks={display} preview={v=>interim=v?arrange(display.tiles,v):undefined} commit={changeTracks}/>
-        {/if}
       </div>
     {/if}
   </main>

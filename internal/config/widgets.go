@@ -2,24 +2,31 @@ package config
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
 type PanelStyle struct {
-	Hidden  bool            `json:"hidden,omitempty"`
-	Parts   map[string]Part `json:"parts,omitempty"`
-	Gap     *int            `json:"gap,omitempty"`
-	Padding *int            `json:"padding,omitempty"`
-	Align   string          `json:"align,omitempty"`
-	Opacity *int            `json:"opacity,omitempty"`
-	Radius  *int            `json:"radius,omitempty"`
-	Fill    string          `json:"fill,omitempty"`
+	ControlStyle string          `json:"controlStyle,omitempty"`
+	Hidden       bool            `json:"hidden,omitempty"`
+	Parts        map[string]Part `json:"parts,omitempty"`
+	Gap          *int            `json:"gap,omitempty"`
+	Padding      *int            `json:"padding,omitempty"`
+	Align        string          `json:"align,omitempty"`
+	Opacity      *int            `json:"opacity,omitempty"`
+	Radius       *int            `json:"radius,omitempty"`
+	Fill         string          `json:"fill,omitempty"`
 }
 
 func within(n *int, low, high int) bool { return n == nil || *n >= low && *n <= high }
 func (s PanelStyle) valid() bool {
+	switch s.ControlStyle {
+	case "", "classic", "circle", "square", "glass", "halo", "satin":
+	default:
+		return false
+	}
 	if !within(s.Gap, 0, 100) || !within(s.Padding, 0, 100) || (s.Align != "" && s.Align != "start" && s.Align != "center" && s.Align != "end") {
 		return false
 	}
@@ -48,13 +55,20 @@ type Frame struct {
 }
 
 type Widget struct {
-	LastKnown bool     `json:"lastKnown,omitempty"`
-	Agenda    *Agenda  `json:"agenda,omitempty"`
-	Monitor   *Monitor `json:"monitor,omitempty"`
-	Step      int      `json:"step,omitempty"`
-	Filter    string   `json:"filter,omitempty"`
-	OnlyOpen  bool     `json:"onlyOpen,omitempty"`
-	Remaining bool     `json:"remaining,omitempty"`
+	HideSources bool     `json:"hideSources,omitempty"`
+	SiteCount   int      `json:"siteCount,omitempty"`
+	TaskLists   []string `json:"taskLists,omitempty"`
+	Title       string   `json:"title,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Output      string   `json:"output,omitempty"`
+	Fallback    string   `json:"fallback,omitempty"`
+	LastKnown   bool     `json:"lastKnown,omitempty"`
+	Agenda      *Agenda  `json:"agenda,omitempty"`
+	Monitor     *Monitor `json:"monitor,omitempty"`
+	Step        int      `json:"step,omitempty"`
+	Filter      string   `json:"filter,omitempty"`
+	OnlyOpen    bool     `json:"onlyOpen,omitempty"`
+	Remaining   bool     `json:"remaining,omitempty"`
 	PanelStyle
 	Topic       string        `json:"topic,omitempty"`
 	ID          string        `json:"id"`
@@ -95,6 +109,22 @@ func validSymbols(symbols []string) bool {
 	return len(symbols) > 0
 }
 
+var modelID = regexp.MustCompile("^gpt-[a-zA-Z0-9][a-zA-Z0-9._-]{0,78}$")
+
+func ValidModel(id string) bool { return modelID.MatchString(id) }
+
+// A floating panel is anchored by its visible bottom left. Its size limit
+// may extend above or to the right of the dashboard.
+func validBounds(f Frame, minWidth, minHeight int, tight bool) bool {
+	if f.Width < minWidth || f.Height < minHeight || f.Width > 1294 || f.Height > 692 || f.X < 0 || f.Y > 692-f.Height {
+		return false
+	}
+	if tight {
+		return f.X < 1294 && f.Y >= 1-f.Height
+	}
+	return f.Y >= 0 && f.X <= 1294-f.Width
+}
+
 func (v Display) validateWidgets() error {
 	if c := v.MediaColors; c != nil {
 		for _, s := range []string{c.Previous, c.Next, c.Play, c.Disc} {
@@ -104,19 +134,31 @@ func (v Display) validateWidgets() error {
 		}
 	}
 	ids := map[string]bool{}
+	outputs := map[string]bool{}
+	for _, w := range v.Widgets {
+		if w.Kind == "output" {
+			outputs[w.ID] = true
+		}
+	}
 	for _, w := range v.Widgets {
 		f := w.Frame
-		if !w.PanelStyle.valid() || !validID.MatchString(w.ID) || ids[w.ID] || f.X < 0 || f.Y < 0 || f.Width < 120 || f.Height < 40 || f.Width > 1294 || f.Height > 692 || f.X > 1294-f.Width || f.Y > 692-f.Height {
+		if !w.PanelStyle.valid() || !validID.MatchString(w.ID) || ids[w.ID] || !validBounds(f, 120, 40, w.Transparent && (w.Kind == "stocks" || w.Kind == "mic" || w.Kind == "battery" || w.Kind == "usage")) {
 			return errors.New("invalid widget identifier or position")
 		}
 		ids[w.ID] = true
+		if w.Kind != "news" && (w.Model != "" || w.Output != "" || w.HideSources || w.SiteCount != 0) || w.Kind != "usage" && w.Fallback != "" || utf8.RuneCountInString(w.Title) > 80 || strings.IndexFunc(w.Title, unicode.IsControl) >= 0 {
+			return errors.New("invalid widget settings")
+		}
 		if err := w.validateKind(); err != nil {
 			return err
 		}
 		switch w.Kind {
 		case "news":
-			if w.Stocks != nil || strings.TrimSpace(w.Topic) == "" || utf8.RuneCountInString(w.Topic) > 180 || strings.IndexFunc(w.Topic, unicode.IsControl) >= 0 {
-				return errors.New("enter a news topic of up to 180 characters")
+			if strings.TrimSpace(w.Topic) == "" || utf8.RuneCountInString(w.Topic) > 4000 || strings.IndexFunc(w.Topic, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }) >= 0 {
+				return errors.New("enter a news prompt of up to 4000 characters")
+			}
+			if w.SiteCount < 0 || w.SiteCount == 1 || w.SiteCount > 10 || w.Model != "" && !ValidModel(w.Model) || w.Output != "" && !outputs[w.Output] {
+				return errors.New("invalid news model or output")
 			}
 		case "stocks":
 			if w.Topic != "" {
@@ -143,6 +185,20 @@ func (v Display) validateWidgets() error {
 	}
 	if v.MediaFallback != "" && v.MediaFallback != "@clock" && !ids[v.MediaFallback] {
 		return errors.New("unknown Spotify replacement")
+	}
+	used := map[string]bool{v.MediaFallback: true}
+	for _, w := range v.Widgets {
+		if id := w.Fallback; id != "" {
+			if used[id] || id == w.ID || id != "@clock" && !ids[id] {
+				return errors.New("invalid widget replacement")
+			}
+			for _, other := range v.Widgets {
+				if other.ID == id && other.Kind == "usage" {
+					return errors.New("cannot chain usage widgets")
+				}
+			}
+			used[id] = true
+		}
 	}
 	return nil
 }

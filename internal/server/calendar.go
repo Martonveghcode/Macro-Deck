@@ -3,12 +3,17 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +25,8 @@ import (
 )
 
 type appointment struct {
+	Color       string    `json:"color,omitempty"`
+	Calendar    string    `json:"calendar,omitempty"`
 	Title       string    `json:"title"`
 	Location    string    `json:"location,omitempty"`
 	Description string    `json:"description,omitempty"`
@@ -27,84 +34,196 @@ type appointment struct {
 	End         time.Time `json:"end"`
 	AllDay      bool      `json:"allDay"`
 }
-type calendarFeed struct {
-	mu      sync.Mutex
-	file    string
+type calendarSource struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+	URL   string `json:"url,omitempty"`
+}
+type calendarCache struct {
 	feed    *ical.Calendar
 	updated time.Time
 }
+type calendarFeed struct {
+	mu    sync.Mutex
+	file  string
+	cache map[string]calendarCache
+}
 
+var calendarColor = regexp.MustCompile("^#[a-fA-F0-9]{6}$")
+
+const calendarPurpose = "MacroDeck Google Calendar"
+
+func (c *calendarFeed) sources() ([]calendarSource, error) {
+	data, err := os.ReadFile(c.file)
+	if os.IsNotExist(err) {
+		return []calendarSource{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := secret.Protect(data, calendarPurpose, false)
+	defer clear(raw)
+	if err != nil {
+		return nil, err
+	}
+	if googleFeed(string(raw)) {
+		return []calendarSource{{"original", "Calendar 1", "#4285f4", string(raw)}}, nil
+	}
+	var sources []calendarSource
+	if err = json.Unmarshal(raw, &sources); err != nil {
+		return nil, err
+	}
+	for _, src := range sources {
+		if !googleFeed(src.URL) || !calendarColor.MatchString(src.Color) {
+			return nil, errors.New("invalid calendar")
+		}
+	}
+	return sources, nil
+}
+func (c *calendarFeed) save(sources []calendarSource) error {
+	if len(sources) == 0 {
+		err := os.Remove(c.file)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	data, err := json.Marshal(sources)
+	if err != nil {
+		return err
+	}
+	defer clear(data)
+	protected, err := secret.Protect(data, calendarPurpose, true)
+	if err != nil {
+		return err
+	}
+	return config.Replace(c.file, protected)
+}
 func googleFeed(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.Host == "calendar.google.com" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && strings.HasPrefix(u.Path, "/calendar/ical/") && strings.HasSuffix(u.Path, "/basic.ics") && !strings.Contains(u.Path, "..")
 }
 
 func (c *calendarFeed) status(w http.ResponseWriter, r *http.Request) {
-	_, err := os.Stat(c.file)
-	reply(w, 200, map[string]bool{"connected": err == nil})
-}
-
-const calendarPurpose = "MacroDeck Google Calendar"
-
-func savedCalendarURL(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	sources, err := c.sources()
 	if err != nil {
-		return "", err
+		http.Error(w, "Could not read saved calendars.", 500)
+		return
 	}
-	raw, err := secret.Protect(data, calendarPurpose, false)
-	defer clear(raw)
-	if err != nil || !googleFeed(string(raw)) {
-		return "", errors.New("invalid calendar connection")
+	for i := range sources {
+		sources[i].URL = ""
 	}
-	return string(raw), nil
+	reply(w, 200, map[string]any{"connected": len(sources) > 0, "sources": sources})
 }
-
 func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		URL        string
+		calendarSource
 		Disconnect bool
 	}
 	if !readJSON(w, r, 4096, &body) {
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(20 * time.Second))
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	oldURL, _ := savedCalendarURL(c.file)
-	if body.Disconnect {
-		if err := os.Remove(c.file); err != nil && !os.IsNotExist(err) {
-			http.Error(w, "Could not disconnect", 500)
-			return
-		}
-		c.feed = nil
-		c.updated = time.Time{}
-		if oldURL != "" {
-			_ = os.Remove(icalCachePath(c.file, oldURL))
-		}
-	} else {
-		link := strings.TrimSpace(body.URL)
-		if !googleFeed(link) {
+	body.URL = strings.TrimSpace(body.URL)
+	body.Name = strings.TrimSpace(body.Name)
+	if len(body.Name) > 240 || body.Color != "" && !calendarColor.MatchString(body.Color) {
+		http.Error(w, "Invalid name or color.", 400)
+		return
+	}
+	var feed *downloadedCalendar
+	if !body.Disconnect && body.ID == "" {
+		if !googleFeed(body.URL) {
 			http.Error(w, "Use the Google Calendar iCal address ending in basic.ics", 400)
 			return
 		}
-		feed, err := fetchCalendar(r.Context(), link)
+		var err error
+		feed, err = fetchCalendar(r.Context(), body.URL)
 		if err != nil {
 			http.Error(w, "Could not read that Google calendar. Check the iCal address.", 400)
 			return
 		}
-		protected, err := secret.Protect([]byte(link), calendarPurpose, true)
-		if err != nil || config.Replace(c.file, protected) != nil {
-			http.Error(w, "Could not save this connection.", 500)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	sources, err := c.sources()
+	if err != nil {
+		http.Error(w, "Could not read saved calendars.", 500)
+		return
+	}
+	c.loadCache(sources)
+	id := body.ID
+	disconnectedURL := ""
+	if body.Disconnect || id != "" {
+		index := -1
+		for i, s := range sources {
+			if s.ID == id || id == "" && len(sources) == 1 {
+				index = i
+				id = s.ID
+				break
+			}
+		}
+		if index < 0 {
+			http.Error(w, "Calendar not found.", 404)
 			return
 		}
-		c.feed = feed.calendar
-		c.updated = time.Now()
-		if oldURL != "" && oldURL != link {
-			_ = os.Remove(icalCachePath(c.file, oldURL))
+		if body.Disconnect {
+			disconnectedURL = sources[index].URL
+			sources = append(sources[:index], sources[index+1:]...)
+		} else {
+			if body.Name != "" {
+				sources[index].Name = body.Name
+			}
+			if body.Color != "" {
+				sources[index].Color = body.Color
+			}
 		}
-		saveICalFeed(c.file, link, feed.data, c.updated)
+	} else {
+		for _, s := range sources {
+			if s.URL == body.URL {
+				http.Error(w, "Calendar already connected.", 409)
+				return
+			}
+		}
+		var key [12]byte
+		rand.Read(key[:])
+		id = hex.EncodeToString(key[:])
+		body.ID = id
+		if body.Name == "" {
+			body.Name = "Calendar " + strconv.Itoa(len(sources)+1)
+		}
+		if body.Color == "" {
+			body.Color = "#4285f4"
+		}
+		sources = append(sources, body.calendarSource)
+	}
+	if c.save(sources) != nil {
+		http.Error(w, "Could not save calendars.", 500)
+		return
+	}
+	if body.Disconnect {
+		delete(c.cache, id)
+		_ = os.Remove(icalCachePath(c.file, disconnectedURL))
+	} else if feed != nil {
+		updated := time.Now()
+		c.cache[id] = calendarCache{feed.calendar, updated}
+		saveICalFeed(c.file, body.URL, feed.data, updated)
 	}
 	w.WriteHeader(204)
+}
+
+func (c *calendarFeed) loadCache(sources []calendarSource) {
+	if c.cache != nil {
+		return
+	}
+	c.cache = make(map[string]calendarCache, len(sources))
+	for _, src := range sources {
+		if feed, updated := loadICalFeed(c.file, src.URL); feed != nil {
+			c.cache[src.ID] = calendarCache{feed, updated}
+		}
+	}
 }
 
 func calendarDay(now time.Time) time.Time {
@@ -139,6 +258,8 @@ func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err err
 	return from, to, nil
 }
 
+// Refresh independent feeds together. Keep the last good events for a feed
+// that fails, and never let a single failure erase the other calendars.
 func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(20 * time.Second))
 	force := r.Method == http.MethodPost
@@ -150,31 +271,74 @@ func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if force || c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
-		link, err := savedCalendarURL(c.file)
-		if os.IsNotExist(err) {
-			http.Error(w, "Connect Google Calendar in Widgets.", 409)
-			return
+	sources, err := c.sources()
+	if err != nil || len(sources) == 0 {
+		http.Error(w, "Connect Google Calendar in Widgets.", 409)
+		return
+	}
+	c.loadCache(sources)
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	period := calendarCachePeriod(now)
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 6)
+	fresh := make([]*downloadedCalendar, len(sources))
+	for i, src := range sources {
+		if !force && calendarCachePeriod(c.cache[src.ID].updated).Equal(period) {
+			continue
 		}
-		if err != nil {
-			http.Error(w, "Reconnect Google Calendar.", 409)
-			return
-		}
-		if c.feed == nil {
-			c.feed, c.updated = loadICalFeed(c.file, link)
-		}
-		if force || c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
-			feed, err := fetchCalendar(r.Context(), link)
-			if err != nil {
-				http.Error(w, "Calendar unavailable. Retrying shortly.", 502)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
 				return
 			}
-			c.feed = feed.calendar
-			c.updated = time.Now()
-			saveICalFeed(c.file, link, feed.data, c.updated)
+			defer func() { <-slots }()
+			fresh[i], _ = fetchCalendar(ctx, src.URL)
+		}()
+	}
+	wg.Wait()
+	merged := []appointment{}
+	missing := 0
+	available := false
+	for i, src := range sources {
+		if fresh[i] != nil {
+			updated := time.Now()
+			c.cache[src.ID] = calendarCache{fresh[i].calendar, updated}
+			saveICalFeed(c.file, src.URL, fresh[i].data, updated)
+		}
+		cached := c.cache[src.ID]
+		if cached.feed == nil {
+			missing++
+			continue
+		}
+		available = true
+		if fresh[i] == nil && (force || !calendarCachePeriod(cached.updated).Equal(period)) {
+			missing++
+		}
+		for _, event := range calendarAppointments(cached.feed, from, to) {
+			event.Calendar = src.Name
+			if event.Color == "" {
+				event.Color = src.Color
+			}
+			merged = append(merged, event)
 		}
 	}
-	reply(w, 200, calendarAppointments(c.feed, from, to))
+	if !available {
+		http.Error(w, "Calendar unavailable. Retrying shortly.", 502)
+		return
+	}
+	if force && missing > 0 {
+		http.Error(w, "Some calendars could not refresh. Try again.", 502)
+		return
+	}
+	if missing > 0 {
+		w.Header().Set("X-Calendar-Stale", strconv.Itoa(missing))
+	}
+	sort.SliceStable(merged, func(i, j int) bool { return merged[i].Start.Before(merged[j].Start) })
+	reply(w, 200, merged)
 }
 
 type downloadedCalendar struct {
@@ -240,6 +404,10 @@ func calendarAppointments(cal *ical.Calendar, from, to time.Time) []appointment 
 		location, _ := event.Props.Text("LOCATION")
 		description, _ := event.Props.Text("DESCRIPTION")
 		uid, _ := event.Props.Text("UID")
+		color, _ := event.Props.Text("COLOR")
+		if !calendarColor.MatchString(color) {
+			color = ""
+		}
 		duration := end.Sub(start)
 		if duration == 0 {
 			duration = time.Minute
@@ -260,7 +428,7 @@ func calendarAppointments(cal *ical.Calendar, from, to time.Time) []appointment 
 			if !at.Before(to) || !until.After(from) || event.Props.Get("RECURRENCE-ID") == nil && overrides[instance{uid, at.Unix()}] {
 				continue
 			}
-			items = append(items, appointment{Title: title, Location: location, Description: description, Start: at, End: until, AllDay: allDay})
+			items = append(items, appointment{Title: title, Location: location, Description: description, Start: at, End: until, AllDay: allDay, Color: color})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Start.Before(items[j].Start) })

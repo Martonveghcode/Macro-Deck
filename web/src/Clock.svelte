@@ -25,7 +25,7 @@
 
 <section class={['clock','panel',face]} aria-label="Local time" style={spacing(s)}
   style:color={options.clockColor||undefined} style:--hand={options.clockAccent||'var(--highlight)'}>
-  {#if !options.hideDial}<svg style={part(s,'dial')} class="dial"  viewBox="0 0 200 200" aria-hidden="true">
+  {#if !options.hideDial}<svg style={part(s,'dial')} class="dial"  viewBox="4 4 192 192" aria-hidden="true">
     {#each Array(face==='minimal'?12:60) as _, n}
       {const i=$derived(face==='minimal'?n*5:n)}
       <line transform={'rotate(' + i * 6 + ' 100 100)'} x1="100" y1="6" x2="100"
@@ -40,7 +40,7 @@
     <circle cx="100" cy="100" r="2.7" fill="var(--panel)"/>
   </svg>{/if}
   {#if !options.hideTime}<time style={part(s,'time')} aria-label={label} datetime={digits(now.getHours())+':'+digits(now.getMinutes())}>
-    <span>{digits(hours)}</span>{#if face!=='stacked'}<span class="colon">:</span>{/if}<span style={part(s,'minutes')} class="minutes">{digits(now.getMinutes())}</span>
+    <span>{digits(hours)}</span>{#if face!=='stacked'&&!s.parts?.minutes?.hidden}<span class="colon">:</span>{/if}<span style={part(s,'minutes')} class="minutes">{digits(now.getMinutes())}</span>
     {#if period}<small>{period}</small>{/if}
   </time>{/if}
   {#if !options.hideDate}<div style={part(s,'date')} class="date">{date.format(now)}</div>{/if}
@@ -48,7 +48,7 @@
 
 <style>
   .clock{align-items:center;justify-content:center;gap:.38em}
-  .dial{width:9.9em;height:9.9em;max-width:96%;min-height:0;margin-bottom:.2em}
+  .dial{width:9.9em;height:9.9em;max-width:100%;min-height:0}
   time{display:flex;align-items:baseline;line-height:1.04;font-size:3.75em;font-weight:600;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
   .date{font-size:.94em;line-height:1.2;opacity:.82;white-space:nowrap;letter-spacing:-.01em}
   small{font-size:.31em;letter-spacing:.02em;margin-left:.35em}

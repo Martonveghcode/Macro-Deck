@@ -16,6 +16,8 @@ type devices struct {
 	metrics                     native.Sampler
 	audioMu, batteryMu, usageMu sync.Mutex
 	batteries                   []native.Battery
+	audio                       native.AudioState
+	audioAt                     time.Time
 	batteryAt, quotaAt, tokenAt time.Time
 	limits                      allowance
 	tokens                      int64
@@ -60,12 +62,16 @@ func (e *Editor) deviceRoutes(m *http.ServeMux, remote bool) {
 		case "mic", "volume":
 			e.devices.audioMu.Lock()
 			defer e.devices.audioMu.Unlock()
-			state, err := native.Audio("", 0)
-			if err != nil {
-				http.Error(w, "Audio unavailable", 503)
-				return
+			// Mic and volume use the same pair of Windows audio endpoints.
+			if time.Since(e.devices.audioAt) > 250*time.Millisecond {
+				state, err := native.Audio("", 0)
+				if err != nil {
+					http.Error(w, "Audio unavailable", 503)
+					return
+				}
+				e.devices.audio, e.devices.audioAt = state, time.Now()
 			}
-			reply(w, 200, state)
+			reply(w, 200, e.devices.audio)
 		case "battery":
 			d := &e.devices
 			d.batteryMu.Lock()
@@ -82,11 +88,14 @@ func (e *Editor) deviceRoutes(m *http.ServeMux, remote bool) {
 			open := codexOpen()
 			if open && time.Since(d.quotaAt) > 2*time.Minute {
 				ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-				d.limits = quota(ctx)
+				limits := quota(ctx)
+				if ctx.Err() == nil {
+					d.limits = limits
+					d.quotaAt = time.Now()
+				}
 				cancel()
-				d.quotaAt = time.Now()
 			}
-			if open && time.Since(d.tokenAt) > 30*time.Second {
+			if open && time.Since(d.tokenAt) > 2*time.Minute {
 				d.tokens = latestTokens()
 				d.tokenAt = time.Now()
 			}
@@ -95,9 +104,28 @@ func (e *Editor) deviceRoutes(m *http.ServeMux, remote bool) {
 			http.NotFound(w, r)
 		}
 	})
+	m.HandleFunc("GET /api/tasks/{list}", e.taskRoute(remote))
+	m.HandleFunc("POST /api/tasks/{list}/{task}", e.taskRoute(remote))
 	calendar := func(w http.ResponseWriter, r *http.Request) {
 		if remote && !e.enabled("calendar") {
 			http.NotFound(w, r)
+			return
+		}
+		if e.google.calendarEnabled() {
+			now := time.Now()
+			from, to, err := calendarWindow(r, now)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			ctx, cancel := googleContext(w, r)
+			defer cancel()
+			entries, err := e.google.agenda(ctx, now, from, to, r.Method == http.MethodPost)
+			if err != nil {
+				http.Error(w, err.Error(), 502)
+				return
+			}
+			reply(w, 200, entries)
 			return
 		}
 		e.calendar.read(w, r)
@@ -130,6 +158,7 @@ func (e *Editor) setAudio(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Audio device unavailable", 503)
 		return
 	}
+	e.devices.audio, e.devices.audioAt = state, time.Now()
 	reply(w, 200, state)
 }
 func iconPack(w http.ResponseWriter, r *http.Request) {

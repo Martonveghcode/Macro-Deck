@@ -13,10 +13,20 @@
     } catch(e){error=(e as Error).message}
     finally{busy=false}
   }
-  onMount(()=>{
-    void update()
-    const timer=setInterval(()=>{if(status?.code && !document.hidden)void update()},3000)
-    return ()=>clearInterval(timer)
+  onMount(()=>{void update()})
+  $effect(()=>{
+    if(!status?.code||busy)return
+    let timer:ReturnType<typeof setTimeout>
+    const schedule=()=>{
+      clearTimeout(timer)
+      if(!document.hidden)timer=setTimeout(()=>void update(),3000)
+    }
+    document.addEventListener('visibilitychange',schedule)
+    schedule()
+    return ()=>{
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange',schedule)
+    }
   })
 </script>
 <h3>Echo Show</h3>

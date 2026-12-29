@@ -42,8 +42,8 @@
   .negative{color:#ff948b}
   .stale .label:before{content:'• ';color:var(--warning)}
   .grid{background:none;padding:0}
-  .grid .quote{flex-direction:column;justify-content:center;text-align:center}
-  .grid:not(.transparent) .quote{padding:min(.34em,var(--spacing)) min(.48em,var(--spacing));background:var(--widget-bg,var(--panel));border-radius:var(--widget-radius,.6em)}
+  .grid .quote{flex-direction:column;justify-content:center;text-align:center;padding:min(.34em,var(--spacing)) min(.48em,var(--spacing))}
+  .grid:not(.transparent) .quote{background:var(--widget-bg,var(--panel));border-radius:var(--widget-radius,.6em)}
   .grid .label{font-size:.79em;color:var(--secondary)}
   .grid strong,.grid .label+.change{font-size:1.18em;letter-spacing:-.03em}
   .grid strong+.change{font-size:.78em}

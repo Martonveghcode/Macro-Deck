@@ -48,14 +48,24 @@ export async function execute(id: string, cancelRun?: number) {
 
 // Fetch exposes the SSE stream while supporting the Authorization header.
 // The server emits one JSON data line per event with LF framing.
-export function connect(receive: (event: Update) => void, offline: (locked: boolean) => void) {
+export function connect(receive: (event: Update) => void, offline: (locked: boolean) => void, path='events') {
   const controller = new AbortController()
   let retry: ReturnType<typeof setTimeout>
   let delay = 500
+  function resume() {
+    if(document.hidden)return
+    document.removeEventListener('visibilitychange',resume)
+    void listen()
+  }
   async function listen() {
+    if(controller.signal.aborted)return
+    if(document.hidden){
+      document.addEventListener('visibilitychange',resume)
+      return
+    }
     if (!remote && !key) return offline(true)
     try {
-      const res = await fetch('/api/events', { headers, signal: controller.signal })
+      const res = await fetch('/api/'+path, { headers, signal: controller.signal })
       if (res.status === 401) return offline(true)
       if (!res.ok || !res.body) throw new Error('Stream unavailable')
       const reader = res.body.getReader()
@@ -73,7 +83,7 @@ export function connect(receive: (event: Update) => void, offline: (locked: bool
             buffer = buffer.slice(end + 2)
             if (!frame.startsWith('data: ')) continue
             const event: Update = JSON.parse(frame.slice(6))
-            if (event.kind !== 'snapshot' && event.seq !== seq + 1) throw new Error('Stream gap')
+            if (path==='events' && event.kind !== 'snapshot' && event.seq !== seq + 1) throw new Error('Stream gap')
             seq = event.seq
             delay = 500
             receive(event)
@@ -88,5 +98,5 @@ export function connect(receive: (event: Update) => void, offline: (locked: bool
     }
   }
   void listen()
-  return () => { clearTimeout(retry); controller.abort() }
+  return () => { document.removeEventListener('visibilitychange',resume); clearTimeout(retry); controller.abort() }
 }

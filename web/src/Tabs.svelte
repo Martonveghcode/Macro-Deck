@@ -5,7 +5,7 @@
   let {deck=$bindable(),tab,select}:{deck:Deck,tab:number,select:(i:number)=>void}=$props()
   const all=$derived([deck,...(deck.tabs??[])])
   const current=$derived(all[tab]||deck)
-  function newTab(kind:'blank'|'duplicate'){
+  function newTab(kind:'blank'|'empty'|'duplicate'){
     const name=kind==='duplicate'?current.profile.slice(0,16)+' copy':'Tab'
     let profile=name,n=2
     while(all.some(t=>t.profile.toLowerCase()===profile.toLowerCase()))profile=name+' '+n++
@@ -20,6 +20,11 @@
       next.display.accent=current.display.accent
       next.display.surface=current.display.surface
       resizeGrid(next,3,3)
+      if(kind==='empty'){
+        next.display.noGrid=true
+        next.display.hideClock=next.display.hideMedia=true
+        for(const t of next.display.tiles.slice(-2))t.hidden=true
+      }
     }
     deck.tabs??=[]
     deck.tabs.push(next)
@@ -47,6 +52,7 @@
   </div>
   <div class="row">
     <button class="subtle" disabled={all.length>=12} onclick={()=>newTab('blank')}><Plus/>New tab</button>
+    <button class="subtle" disabled={all.length>=12} onclick={()=>newTab('empty')}><Plus/>Empty tab</button>
     <button class="subtle" disabled={all.length>=12} onclick={()=>newTab('duplicate')}><Copy/>Duplicate</button>
   </div>
 </section>

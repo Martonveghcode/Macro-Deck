@@ -1,3 +1,4 @@
+import {afterVisible} from './widgetPoll'
 import {api} from './api'
 
 export type Quote={symbol:string,price:number,change?:number,at:number,stale?:boolean}
@@ -44,9 +45,8 @@ export function watchQuotes(signature:()=>string){
       }
       if(!signal.aborted&&!document.hidden)timer=setTimeout(update,Math.max(1000,due-Date.now()))
     }
-    void update()
-    document.addEventListener('visibilitychange',update)
-    return ()=>{controller.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',update)}
+    const cancel=afterVisible(()=>void update())
+    return ()=>{cancel();controller.abort();clearTimeout(timer)}
   })
   return {get values(){return values},get offline(){return offline}}
 }

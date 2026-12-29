@@ -13,7 +13,8 @@ export const icons: Record<string, typeof Mail> = { mail: Mail, 'file-text': Fil
   music:Music, monitor:Monitor, sparkles:Sparkles, mouse:Mouse, terminal:Terminal, coffee:Coffee, heart:Heart,
   lock:Lock, book:Book, camera:Camera, headphones:Headphones, film:Film, palette:Palette, gamepad:Gamepad2, rocket:Rocket, timer:Timer }
 export type Part={offsetX?:number,offsetY?:number,hidden?:boolean,scale?:number,weight?:number,opacity?:number,padding?:number,radius?:number,color?:string,background?:string,glyph?:string}
-export type PanelStyle={hidden?:boolean,parts?:Record<string,Part>,gap?:number,padding?:number,align?:'start'|'center'|'end',opacity?:number,radius?:number,fill?:string}
+export type ControlStyle='classic'|'circle'|'square'|'glass'|'halo'|'satin'
+export type PanelStyle={controlStyle?:ControlStyle,hidden?:boolean,parts?:Record<string,Part>,gap?:number,padding?:number,align?:'start'|'center'|'end',opacity?:number,radius?:number,fill?:string}
 export type Rect = PanelStyle & {x:number,y:number,width:number,height:number,shape:string,surface?:string}
 export type ClockOptions = {
   hideClock:boolean,hideTime?:boolean,hideDial:boolean,twelveHour:boolean,hideDate?:boolean,
@@ -25,10 +26,10 @@ export type StockOptions={metrics?:Record<string,Metric>,gap?:number,valueGap?:n
 type WidgetFrame=PanelStyle & {id:string,frame:Frame,transparent?:boolean}
 export type MonitorOptions={metrics:string[],mode:'both'|'chart'|'numbers',seconds:number,history:number,columns:number,absolute?:boolean}
 export type Agenda={range:'hour'|'two'|'today'|'week'|'seven',layout:'list'|'columns'|'strip',max:number,weekNavigation?:boolean,hideRefresh?:boolean}
-export type Widget = WidgetFrame & ({kind:'stocks',stocks:StockOptions}|{kind:'news',topic:string}|{kind:'system',monitor:MonitorOptions}|{kind:'calendar',agenda:Agenda}|{kind:'usage',onlyOpen?:boolean,remaining?:boolean}|{kind:'battery',lastKnown?:boolean,filter?:string}|{kind:'mic'}|{kind:'volume',step:number})
+export type Widget = WidgetFrame & ({kind:'stocks',stocks:StockOptions}|{kind:'news',hideSources?:boolean,siteCount?:number,topic:string,title?:string,model?:string,output?:string}|{kind:'output',title?:string}|{kind:'system',monitor:MonitorOptions}|{kind:'calendar',agenda:Agenda}|{kind:'tasks',taskLists?:string[]}|{kind:'usage',fallback?:string,onlyOpen?:boolean,remaining?:boolean}|{kind:'battery',lastKnown?:boolean,filter?:string}|{kind:'prompt'}|{kind:'mic'}|{kind:'volume',step:number})
 export type Item=Widget|{kind:'clock',id:string,frame:Rect}|{kind:'spotify',id:string,frame:Rect}
 export type MediaColors=Partial<Record<'previous'|'next'|'play'|'disc',string>>
-export type Display = ClockOptions & {chrome?:PanelStyle,switchAt?:string[],mediaFallback?:string,widgets?:Widget[],mediaColors?:MediaColors,tiles:Rect[],columns:number[],rows:number[],free:boolean,accent:string,surface:string,background:string,wallpaper?:Wallpaper,radius:number,gap:number,iconSize:number,fontSize:number,hideLabels:boolean,hideEmpty:boolean,hideMedia:boolean}
+export type Display = ClockOptions & {noGrid?:boolean,chrome?:PanelStyle,switchAt?:string[],mediaFallback?:string,widgets?:Widget[],mediaColors?:MediaColors,tiles:Rect[],columns:number[],rows:number[],free:boolean,accent:string,surface:string,background:string,wallpaper?:Wallpaper,radius:number,gap:number,iconSize:number,fontSize:number,hideLabels:boolean,hideEmpty:boolean,hideMedia:boolean}
 export type Preset = {original?:string,description?:string,name:string,steps:string[]}
 export type HomeOptions = { hideScenes?:boolean,hideUnavailable?:boolean,enabled:boolean,presets:Preset[],hidden:string[],order:string[],names:Record<string,string> }
 export type Device = {fallback?:Record<string,string>, id:string,name:string,state:string,features:number,position?:number,brightness?:number,color:boolean,dimmable:boolean }

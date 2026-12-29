@@ -34,18 +34,19 @@ type remoteProfile struct {
 }
 
 type remoteDeck struct {
-	mu       sync.Mutex
-	file     string
-	port     int
-	networks func() []netip.Prefix
-	handler  http.Handler
-	server   *http.Server
-	profile  remoteProfile
-	session  context.Context
-	revoke   context.CancelFunc
-	code     string
-	until    time.Time
-	attempts int
+	mu           sync.Mutex
+	file         string
+	port         int
+	networks     func() []netip.Prefix
+	handler      http.Handler
+	sharePrompts func() bool
+	server       *http.Server
+	profile      remoteProfile
+	session      context.Context
+	revoke       context.CancelFunc
+	code         string
+	until        time.Time
+	attempts     int
 }
 
 func privateNetworks() []netip.Prefix {
@@ -65,10 +66,17 @@ func newRemoteDeck(s *Server, ed *Editor, web fs.FS, port int) *remoteDeck {
 	d := &remoteDeck{file: ed.path + ".remote.local.json", port: port, networks: privateNetworks}
 	// This listener has its own allowlist. It never mounts the editor mux.
 	mux := http.NewServeMux()
+	d.sharePrompts = s.sharePrompts.Load
+	s.prompts.routes(mux, false)
+	// Browsers only attach the pairing cookie under /api/. Keep these
+	// read-only routes separate from the optional shared LAN inbox.
+	mux.Handle("GET /api/prompt/inbox", http.StripPrefix("/api", dashboard(web, false)))
+	mux.HandleFunc("GET /api/prompt/events", s.prompts.events)
 	mux.Handle("GET /", dashboard(web, false))
 	mux.HandleFunc("POST /api/login", d.login)
 	mux.HandleFunc("POST /api/logout", d.logout)
 	mux.HandleFunc("GET /api/events", s.stream)
+	mux.HandleFunc("GET /api/media", s.stream)
 	ed.deviceRoutes(mux, true)
 	mux.HandleFunc("GET /api/markets", ed.marketData)
 	mux.HandleFunc("POST /api/news/{tab}/{id}", ed.brief)
@@ -238,7 +246,8 @@ func (d *remoteDeck) guard(network netip.Prefix) http.Handler {
 			http.Error(w, "No body allowed", 413)
 			return
 		}
-		public := (r.Method == "GET" || r.Method == "HEAD") && (r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/"))
+		public := (r.Method == "GET" || r.Method == "HEAD") && (r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") ||
+			(promptPath(r.URL.Path) && d.sharePrompts != nil && d.sharePrompts()))
 		if !public && !login {
 			d.mu.Lock()
 			session := d.auth(r)
@@ -247,7 +256,7 @@ func (d *remoteDeck) guard(network netip.Prefix) http.Handler {
 				http.Error(w, "Sign in on this display", 401)
 				return
 			}
-			if r.URL.Path == "/api/events" {
+			if r.URL.Path == "/api/events" || r.URL.Path == "/api/media" || r.URL.Path == "/prompt/events" || r.URL.Path == "/api/prompt/events" {
 				ctx, cancel := context.WithCancel(r.Context())
 				defer cancel()
 				defer context.AfterFunc(session, cancel)()

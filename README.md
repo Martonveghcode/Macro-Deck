@@ -1,15 +1,37 @@
 # Macro Deck for Windows
 
-Macro Deck is a local, touchscreen-first dashboard. The Go executable contains the Svelte interface, a generic example deck, and the Win32 and Windows Runtime adapters. It runs as a normal user on Windows x64. No Node installation, Spotify account setup, helper service, database, or administrator access is required to start it.
+Turn a touchscreen, spare monitor, or paired Echo Show into a control panel for your Windows PC. Launch apps, run shortcuts, control Spotify and Home Assistant, and keep calendars, tasks, and system meters on the tabs where you need them.
+
+[Download the latest Windows x64 release](https://github.com/Martonveghcode/Macro-Deck/releases/latest)
+
+![A customized Macro Deck dashboard with app shortcuts, tabs, volume controls and Spotify artwork](docs/dashboard.png)
+
+The screenshot shows a customized deck. A fresh install starts with [twelve example website buttons](config/deck.json). You can move and resize buttons, choose a background, and add widgets in Settings.
+
+## Install or update
+
+1. Download the Windows x64 ZIP from **Releases**. Extract the entire ZIP into a folder you can keep. The app runs under your Windows account without Node, Go, or an installer.
+2. Keep `backgrounds`, `icons` and `THIRD-PARTY-NOTICES.txt` beside `MacroDeck.exe`. If you want a desktop shortcut, create one pointing to the EXE in that folder.
+3. To update, choose **Exit Macro Deck** from the tray and extract the release into the same folder. Windows keeps your saved deck and connections in `%LOCALAPPDATA%\MacroDeck`. Leave that folder in place.
+
+The EXE includes the dashboard, editor and default deck. It reads the matching background files on demand and checks each file against the build's SHA-256 manifest. If they are missing, the deck can still open with a plain background. Restore the matching folder and reload to use the effects again. Photos and slideshow folders stay where you selected them.
 
 ## Start and stop
 
-1. Double-click **[Launch.cmd](Launch.cmd)** or **outputs/MacroDeck.exe**. Both use the same local profile. The app starts in the Windows notification area. Click its four-square icon to open the dashboard. Launching the default app again also opens the dashboard. Right-click for settings, the profile folder or exit. For drag-and-drop editing, open Settings from the dashboard.
+1. Double-click **MacroDeck.exe**. For a build from source, [Launch.cmd](Launch.cmd) starts `outputs/MacroDeck.exe`. The app starts in the Windows notification area. Click its four-square icon to open the dashboard. Launching the default app again also opens the dashboard. Right-click for settings, the profile folder or exit. For drag-and-drop editing, open Settings from the dashboard.
 2. New decks start with **live actions enabled**. A saved profile keeps its previous mode. Use **Settings → General** to change it. Green feedback confirms a simulation or successful request, red indicates failure. Tap a running button again to request cancellation.
 3. Choose **Home** for lighting and curtain controls. Choose **Main** to return. The sliders icon opens **Settings**.
 4. To stop the backend, choose **Exit Macro Deck** from the tray. Closing a browser tab keeps the tray app running. Use the tray to reopen the dashboard after a restart. Each launch creates a fresh private key.
 
-The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 8769 if 8768 is busy. Existing profiles keep their saved port. Run `scripts\launch.ps1 -Open` for an immediate dashboard or pass `-Config` and a trusted JSON file. The executable accepts `-config PATH` and `-open=true`. The `-stdio` flag is for automated testing with redirected input and output.
+The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 8769 if 8768 is busy. Existing profiles keep their saved port. Run `scripts\launch.ps1 -Open` for an immediate dashboard or pass `-Config` and a trusted JSON file. The executable accepts `-config PATH` and `-open=true`. Use `-tray=false` for a headless process. It prints a private dashboard link and exits when its redirected input pipe closes.
+
+## Alexa prompt inbox
+
+Choose **Prompt inbox** from the tray menu. Local apps can send text immediately. For voice input, [configure your Alexa skill and relay](alexa/README.md) and wait for **Alexa ready**. A new tunnel can take a few minutes to connect. Try “Alexa, ask macro inbox to send hello from the kitchen.” For free-form input say “Alexa, open macro inbox”, wait for the question, then say your instruction. The skill acknowledges delivery with “Sent to your computer.” The text never runs as an action.
+
+Add **Settings → Widgets → Add Prompt status** on any tab, place it and save. Tap the widget to open the inbox. This widget displays the newest prompt and the status reported for that prompt. A received prompt stays **Received** until a local client updates it.
+
+The [Alexa setup and API guide](alexa/README.md) includes the [English interaction model](alexa/en-US.json), HTTPS relay, LAN access rules, and examples for other apps. The default local text URL is [http://127.0.0.1:8768/prompt](http://127.0.0.1:8768/prompt).
 
 ## Connect an Echo Show in Amazon Silk
 
@@ -32,7 +54,7 @@ Choose **Settings → Layout** and place the settings window beside the dashboar
 - **Test taps** simulates success or failure on the paired dashboard. Turn on **Simulate a failed action** to check error feedback. Normal operation resumes when you leave this mode.
 - **Buttons** lets you select a slot, change a label, icon or action, swap assignments with **Move button**, or remove a button. Tap a **+** on the normal dashboard for a website, Store app (ChatGPT or Spotify), Windows app (.exe), file, text or Home Assistant action. Use the Windows picker for a new file or executable. A Home button can target a shortcut, light, curtain or existing scene.
 - **Appearance** controls shortcut colors, spacing, corners, icon and label size, labels and empty slots. Choose **Layout** to set an individual shortcut’s shape and background.
-- **Widgets** manages the clock, Spotify, news, stocks, system monitor, microphone, volume, calendar, battery and Codex usage. Each widget can be positioned independently even when the shortcut grid is locked. The clock allows taps to pass through to the shortcuts underneath.
+- **Widgets** manages the clock, Spotify, news, stocks, system monitor, microphone, volume, calendar, Google Tasks, battery and Codex usage. Each widget can be positioned independently even when the shortcut grid is locked. The clock allows taps to pass through to the shortcuts underneath.
 - **Background → Heatwave → Animation speed** controls the waves and tap ripples on both screens. Use 1× for normal motion, 0× to pause and negative values to reverse the waves. Turn on **Separate Echo speed** to set a different rate for paired displays. The preview uses the Echo settings. **Echo noise** defaults to 8% and **PC noise** to 25%. Set either to 0% for smooth waves. Save to apply changes to paired displays.
 - Switch off **Ripple on press** in Heatwave or **Splash on press** in Liquid Ether to keep the background moving without a burst on each tap. The press-only option is suspended while tap effects are off. For ASCII gradient, set **On press** to **None**.
 - **Home Assistant** can hide **More scenes** and **Unavailable** separately. Light buttons show the requested state immediately and fall back to the device state on failure or timeout.
@@ -45,17 +67,21 @@ The first save creates `%LOCALAPPDATA%\MacroDeck\deck.local.json`. Subsequent sa
 
 ## Tabs and widgets
 
-Open **Settings → Tabs** to create, duplicate, rename, reorder or remove tabs. The first tab stays pinned. Each dashboard keeps its own grid, clock, Spotify widget, and button styling. The wallpaper, Home controls and macro library are shared. Use the tab selector when editing the layout or buttons. Removing a shared shortcut from one tab leaves its other assignments intact.
+Open **Settings → Tabs** to create, duplicate, rename, reorder or remove tabs. The first tab stays pinned. **Empty tab** starts with no shortcuts, clock or Spotify. Toggle **Layout → Shortcut grid** to hide or restore a tab’s shortcuts without losing assignments. A tab with no assigned buttons hides empty slots during normal use. Each dashboard keeps its own grid, clock, Spotify widget, and button styling. The wallpaper, Home controls and macro library are shared. Use the tab selector when editing the layout or buttons. Removing a shared shortcut from one tab leaves its other assignments intact.
 
-Open **Settings → Widgets** and select a widget. Drag it or its corners on the main screen, expand **Position on dashboard**, or enter dimensions and coordinates. Arrow keys move one step, Shift with an arrow moves ten. **Floating** removes the panel. With Floating off, set the background color, opacity and corner radius. Save to apply changes to all displays.
+Open **Settings → Widgets** and select a widget. Drag it or its corners on the main screen, expand **Position on dashboard**, or enter dimensions and coordinates. X and Y locate the widget’s bottom-left corner on the full 1294 × 692 dashboard. Both are zero at the bottom left, and Y increases upward. Arrow keys move one step, Shift with an arrow moves ten. **Floating** removes the panel. With Floating off, set the background color, opacity and corner radius. Save to apply changes to all displays.
 
-**Customize elements** is available for individual shortcuts in Layout, widgets in Widgets, dashboard controls in Appearance and device cards in Home Assistant. Select an element to change its visibility, scale, color, weight, opacity, fill, rounding, inset or offsets. **Reset element** restores inherited styling. While editing on the dashboard, focus the move handle and press Delete to clear a slot or remove a widget. The two built-in widgets can be hidden and restored. Changes stay in the draft until you save.
+**Customize elements** is available for individual shortcuts in Layout, widgets in Widgets, dashboard controls in Appearance and device cards in Home Assistant. Select an element to change its visibility, scale, color, weight, opacity, fill, rounding, inset or offsets. **Reset element** restores inherited styling. While editing on the dashboard, focus the move handle and press Delete to clear a slot or remove a widget. Clock and Spotify have the same Remove action as other widgets. Add them back from Widgets. Changes stay in the draft until you save.
 
 **Add time** in Tabs switches to that tab daily in the display's local time. Each time must be unique. At startup the last scheduled tab is selected, including across midnight. A manual selection holds until the next switch. Duplicate a tab to prepare a second layout without copying its schedule.
 
 Under **Background → Transitions & schedule**, add a copy of each design, then choose interval or time of day. **Load** brings a copy back into the editor and **Update** replaces a saved design. Fade controls crossfades. Photo zoom controls the amount of enlargement and its duration. Scheduled playback resumes when you leave the Background editor.
 
-**Clock** offers Classic, Minimal, Duotone and Stacked faces. Toggle the dial, digital time and date independently. Under **Spotify**, choose **When Spotify closes** to leave the space empty or assign a replacement widget. This replacement shares the player’s frame and only appears when Spotify is closed. Select either widget in the editor to preview it.
+**Clock** offers Classic, Minimal, Duotone and Stacked faces. Toggle the dial, digital time and date independently. Use **Fit clock width** in the dashboard editor to trim the sides of a card. Floating clocks and watchlists use the visible content for dragging, so even a large frame can reach the top and right edges. Under **Spotify**, choose **When Spotify closes** to leave the space empty or assign a replacement widget. Pick an existing widget or create a new replacement from the dropdown. Each keeps its own position and size. Select either widget in the editor to preview it. The Codex widget also supports a replacement with **Only when Codex or ChatGPT is open** enabled.
+
+Widgets wait 300 milliseconds before starting automatic refreshes, so you can pass through a tab without fetching data. Switching tabs or hiding the dashboard stops that display's widget polling and cancels outstanding quote requests. Other displays can keep refreshing their visible widgets. A visible Spotify widget keeps the Windows media monitor active even when it is waiting for Spotify to open. After the last display leaves that tab the monitor stops. Codex usage refreshes every two minutes while visible. Home Assistant keeps its shared event connection.
+
+Widgets share matching requests while they are in progress. Visible Google Tasks widgets refresh each minute. The PC shares list results for 45 seconds and list names for up to ten minutes. Completing a task clears that list's cache. Disconnecting or switching accounts clears all cached lists. Hidden slideshows stop reading images, and the inbox reconnects on return. Calendar and news code loads when those widgets appear.
 
 ### Optional widgets
 
@@ -63,7 +89,17 @@ Under **Background → Transitions & schedule**, add a copy of each design, then
 - **Microphone** toggles the default Windows input mute. **Volume** controls the default output with a slider and adjustable steps. Hide the slider or either button to change the controls. Both require live actions.
 - **Battery** uses Windows-reported PC and Bluetooth or HID battery levels. Disconnected devices are hidden unless you enable last readings. Some wireless receivers and vendor-specific devices do not expose their level.
 - **Codex** uses the signed-in desktop CLI's account limits and reset times. The token total comes from the latest available local Codex thread. It excludes ChatGPT conversations. These values can be shown on a paired display.
-- **Calendar** reads one [Google Calendar iCal feed](https://support.google.com/calendar/answer/37648?hl=en) shared across calendar widgets. Go to Google Calendar settings, select the calendar, then copy **Integrate calendar → Secret address in iCal format** into the widget's connection field. Connect and Disconnect take effect immediately. The PC stores the URL separately in a Windows DPAPI file beside the deck profile. Never share that URL. Event names, times and locations are available to paired displays while a calendar widget is enabled. Choose the next hour, two hours, today, this week (Monday start), or seven days starting today. Choose an agenda, day columns or a strip independently of size.
+- **Calendar** combines multiple [Google Calendar iCal feeds](https://support.google.com/calendar/answer/37648?hl=en) shared across calendar widgets. Go to Google Calendar settings, select the calendar, then copy **Integrate calendar → Secret address in iCal format** into the widget's connection field. Choose a name and a color, press **Add calendar**, then repeat for each feed. In day columns, each event uses the color included in the event when available, otherwise the selected calendar color. Connections and color updates take effect immediately. The PC stores the URLs separately in a Windows DPAPI file beside the deck profile. Never share that URL. Event names, times and locations are available to paired displays while a calendar widget is enabled. Choose the next hour, two hours, today, this week (Monday start), or seven days starting today. Choose an agenda, day columns or a strip independently of size.
+
+- **Google Tasks** shows unfinished tasks from the lists checked in each widget. Tap anywhere on a task in Live mode to complete it in Google Tasks. A failed tap leaves the task available to retry. Dry run leaves Google unchanged. Paired displays can read and complete tasks in saved visible lists. Manage lists and create tasks in Google Tasks.
+
+### Connect a Google account
+
+Calendar and Tasks share one optional connection on the PC. In a Google Cloud project, enable the [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and/or [Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com). Configure the consent screen and add yourself as a test user if applicable. Create a [Desktop app OAuth client](https://console.cloud.google.com/auth/clients) and download the JSON file. Keep that file private.
+
+Open **Widgets → Calendar** or **Add Google Tasks**, choose the client JSON under **Google account**, select the services and click **Sign in with Google**. Grant the selected permissions in the browser on this PC. Calendar uses read-only access. Google requires Tasks write access to mark tasks complete. The PC stores the connection in a separate Windows DPAPI file. **Disconnect Google** removes the local connection for both services. To revoke access at Google, use [Google account connections](https://myaccount.google.com/connections).
+
+With Calendar connected, the dashboard uses the calendars selected in Google Calendar. Individual [event colors](https://developers.google.com/workspace/calendar/api/v3/reference/colors) override the [calendar background color](https://developers.google.com/workspace/calendar/api/v3/reference/calendarList). Day columns use colored blocks. Agenda and strip views use a color bar. Disconnecting restores the saved iCal feeds.
 
 ### Material Design icons
 
@@ -82,7 +118,11 @@ The converter copies the license with the vector library. Keep both files togeth
 
 ### News and stocks
 
-**Add news** creates a card with a saved topic. With live actions enabled, tap the card to run a quick web search using the signed-in desktop Codex CLI and GPT-6 Luna. The topic is sent to Codex only on tap. Searches use account quota and require internet access. A successful response shows a headline and summary totaling at most 34 words with a source link. Check the source before relying on a generated summary. The PC runs one search at a time with a 60-second timeout. Paired displays can trigger saved topics but cannot supply prompts. Dry run sends no search.
+Use **Add output box** to place a scrollable Markdown viewer. Choose **Add news button** for each saved research request. Set the button title, prompt, model and **Show answer in** destination. Multiple buttons can use the same output on that tab. Choose **This card** to keep an answer inside its own button. The model picker reads the local Codex model catalog at most once per day. Existing cards default to GPT-6 Luna.
+
+News settings estimate the word count for the selected destination using browser text wrapping. The estimate reserves space for the headline, footer and paragraph breaks. Each request gets a separate shared instruction with that display's estimated word budget. **Show sources** controls citations and the footer link. **Use various sources** requests 2–10 independent publishers where available, including when links are hidden. The site count is a target. Longer responses still scroll.
+
+With live actions enabled, tapping a button uses the signed-in desktop Codex CLI to run a web search. Searches use account quota and require internet access. Check the linked sources before relying on a generated answer. The PC runs one search at a time with a 60-second timeout. Paired displays can trigger saved prompts. Dry run sends no search.
 
 **Add stocks** creates a separate watchlist. **Compact** displays inline quotes and **Grid** stacks the fields. Choose a default value, then override any ticker with Price, Change % or Price + %. **Stock spacing** sets the gap between quotes. **Label & value spacing** sets gaps inside each quote. Both accept zero. **Text size** stays fixed in dashboard units when resizing. **Fit rows** adjusts the height and overflow scrolls.
 
@@ -92,7 +132,7 @@ While a stocks widget is visible, the PC requests saved symbols in small batches
 
 ## Shortcut animations and media colors
 
-Set the default shortcut animation under **Appearance**. Pick a different animation or disable it for a specific shortcut under **Buttons**. **Apply to all** clears individual overrides. These animations work independently of wallpaper effects and respect the browser's reduced motion preference. The **Media controls** section in Widgets → Spotify sets the previous, next, play/pause and play button fill colors for the current tab.
+Set the default shortcut animation under **Appearance**. Pick a different animation or disable it for a specific shortcut under **Buttons**. **Apply to all** clears individual overrides. These animations work independently of wallpaper effects and respect the browser's reduced motion preference. Select **Control style** on Spotify, Volume or Microphone to preview Classic, Circle, Square, Glass, Halo or Satin. **Customize elements** also supports an independent pause icon. The **Media controls** section in Widgets → Spotify sets the previous, next, play/pause and play button fill colors for the current tab.
 
 ## Custom icons
 
@@ -132,7 +172,7 @@ To simulate all commands, switch off **Settings → General → Enable live acti
 
 Web addresses open through their Windows association. An executable starts directly with its parent folder as working directory and no supplied arguments. A file uses the associated open verb, which can run code for some file types. Only configure trusted local paths. Success means Windows accepted the launch. The app does not force focus, wait for a website to load or kill a launched program when an action times out.
 
-For a text button, **switch to a different target window immediately after tapping**. Keep it focused and release Shift, Ctrl, Alt and both Windows keys. After a stable 300 ms interval the app sends one Unicode input batch. Tabs and line breaks send Tab and Enter. A secure desktop, missing foreground window or higher-integrity target can block input. Delivery can be partial. Avoid storing secrets in JSON. Do not retry a timed-out launch until you have checked whether it ran.
+For a text button, **hover your PC mouse over an editable field until it shows the I-beam**, then tap the shortcut on the paired display. Keep the pointer still and release modifier keys. Macro Deck clicks there, replaces the Windows clipboard with the saved text and presses Ctrl+V. It sends no Enter or Tab keystrokes. The target app decides how it handles pasted text. Custom cursors, elevated apps and locked desktops may block this. Avoid storing secrets in JSON. Do not retry a timed-out launch until you have checked whether it ran.
 
 Spotify metadata and artwork come from Windows Global System Media Transport Controls. The player appears while a desktop Spotify window is open, including when minimized. Closing to the tray hides it. If Windows has not published a session yet, start playback in Spotify. Previous, toggle and next target Spotify alone. Dry run still displays real metadata.
 
@@ -158,7 +198,7 @@ Add an object to the `macros` array and put its ID in one slot. For example, thi
 
 - IDs start with a lowercase ASCII letter and contain up to 40 lowercase letters, digits or hyphens. Keep IDs stable when renaming labels. Labels and the profile name allow up to 24 characters. Short labels work best.
 - `store-app` accepts the ChatGPT and Spotify Windows application IDs and launches through AppsFolder.
-- `website` accepts absolute HTTP or HTTPS addresses. `file` and `executable` accept absolute local drive paths. Direct executable targets must end in `.exe`. `text` uses the focus guard described above. Values are capped at 8,192 UTF-16 units.
+- `website` accepts absolute HTTP or HTTPS addresses. `file` and `executable` accept absolute local drive paths. Direct executable targets must end in `.exe`. `text` pastes at the PC pointer as described above. Values are capped at 8,192 UTF-16 units.
 - Icons include `mail`, `file-text`, `sheet`, `presentation`, `graduation-cap`, `brain`, `code-xml`, `orbit`, `play`, `chess-knight`, `keyboard`, `chart`, `folder`, `globe`, `app` and `text`. Colors use six hexadecimal digits following `#`. To add an icon, extend the Go allowlist and named imports in `web/src/model.ts`, then rebuild.
 - `port` allows 1024 through 65535. Automatic fallback applies only to 8768. `workers` allows 1 through 8 concurrent actions. `timeoutMs` allows 100 through 30000 ms. Defaults are three actions and five seconds.
 - Save UTF-8 JSON. Invalid startup settings stop the launch. The default profile also accepts the original format with no `home` or `display` fields. The editor adds those defaults on save. `home` actions use a shortcut such as `preset/1` or a device command such as `light.example/toggle`.
@@ -178,9 +218,9 @@ The importer creates a new file in dry run and refuses to overwrite an existing 
 
 | Package | Responsibility |
 | --- | --- |
-| `cmd/macrodeck`, `assets.go` | Assemble dependencies, embed static files and defaults, open the paired tab, handle shutdown and console diagnostics. |
+| `cmd/macrodeck`, `assets.go` | Load the dashboard and defaults, verify external renderers, manage the tray and handle shutdown. |
 | `internal/config`, `internal/keyweft` | Validate settings and typed actions, project safe button metadata, import selected backup bindings. |
-| `internal/server` | Standard Go HTTP routing, loopback binding, origin checks, authentication, deadlines, asset caching and connection byte counts. |
+| `internal/server` | Standard Go HTTP routing, loopback binding, origin checks, authentication, deadlines and asset caching. |
 | `internal/state` | Serialize state changes and SSE subscriptions under one lock. Share one encoded delta between subscribers. |
 | `internal/macros` | Resolve stable IDs, bound concurrency, prevent same-ID overlap, assign run numbers and handle cancellation. |
 | `internal/windows` | Check interactive desktop, call ShellExecuteExW, CreateProcessW and SendInput, release handles. |
@@ -188,11 +228,12 @@ The importer creates a new file in dry run and refuses to overwrite an existing 
 | `internal/media` | Manage a WinRT MTA thread, asynchronous COM delegates, Spotify matching and event subscriptions. |
 | `web/src` | Svelte 5, TypeScript, named Lucide icons, native CSS variables, viewport calibration and reconnect logic. |
 
-The PC editor binds to IPv4 loopback. A per-process random bearer key reaches the frontend in the URL fragment. The tab removes the fragment and keeps the key in session storage. Authenticated fetch reads a one-line JSON SSE stream. The public HTML carries no action targets. Browser requests with a foreign host, origin or fetch site are rejected. There is no CORS grant. The editor requires a matching origin for mutations. API requests reject query strings. Only the settings, Home action and pairing routes accept bounded JSON bodies. The private settings response contains the local macro targets. Protect the session link like a password.
+The PC editor binds to IPv4 loopback. A per-process random bearer key reaches the frontend in the URL fragment. The tab removes the fragment and keeps the key in session storage. Authenticated fetch reads a one-line JSON SSE stream. The public HTML carries no action targets. Browser requests with a foreign host, origin or fetch site are rejected. There is no CORS grant. The editor requires a matching origin for mutations. Calendar requests support bounded date ranges. Other dashboard API requests reject query strings. The private settings response contains the local macro targets. Protect the session link like a password.
 
 | Request | Behavior |
 | --- | --- |
-| `GET /api/events` | Fresh snapshot followed by sequenced media, Home and result changes. A save publishes a new snapshot. |
+| `GET /api/events` | Fresh snapshot followed by sequenced Home and result changes. A save publishes a new snapshot. |
+| `GET /api/media` | Spotify updates while the current dashboard needs them. |
 | `GET` and `PUT /api/settings` | Read or replace the profile. A revision check prevents stale edits within the running instance. Enabling live actions requires explicit confirmation. |
 | `POST /api/pick/{kind}` | Open the native Windows file or executable chooser. A new local target must come from the chooser. |
 | `PUT /api/home/action` | Validate a command and route it through the same bounded execution engine. |
@@ -203,7 +244,7 @@ The PC editor binds to IPv4 loopback. A per-process random bearer key reaches th
 | `POST /api/run/{id}` | 202 and a run number, 404 for an unknown ID or 429 when busy. Media IDs are `media:previous`, `media:toggle`, `media:next`. |
 | `DELETE /api/run/{id}/{run}` | Cancel a specific in-flight run. Returns 204 or 404. |
 
-There are at most 16 event subscriptions and 32 queued events per subscription. A stalled reader is dropped and reconnects with a fresh snapshot. The client also resynchronizes after a sequence gap. The engine retains the worker slot for an uninterruptible native call until it returns, even if its deadline has already been reported. Console logging uses Go's standard structured logger. The optional `-stdio` mode accepts only `stats` and `stop` on standard input for local measurements.
+There are at most 16 event subscriptions and 32 queued events per subscription. A stalled reader is dropped and reconnects with a fresh snapshot. The client also resynchronizes after a sequence gap. The engine retains the worker slot for an uninterruptible native call until it returns, even if its deadline has already been reported. Only the developer and benchmark binaries built with `-tags decktools` expose `-dev`, `-stdio` and traffic counters.
 
 The optional display listener binds one private IPv4 address and accepts peers on that subnet. It serves the dashboard, events, backgrounds, assigned buttons, media and Home actions. Settings, token management and pickers stay on loopback. Silk receives an HttpOnly, SameSite=Strict cookie scoped to `/api/`. Cookies can be shared across ports on the same host. The sidecar `<profile>.remote.local.json` holds the address, session digest and expiry. Pairing codes stay in memory. The app assumes a trusted Windows account, PC and network. The optional firewall helper runs separately. To exercise the display flow with a temporary dry-run profile, run `node tests/display.mjs <PC-IPv4>` on a trusted network.
 
@@ -219,7 +260,8 @@ The release is Windows amd64. This build used Go 1.27.5, Node 22.15.0, npm 10.9.
 .\scripts\benchmark.ps1
 ```
 
-- Build uses `npm ci`, checks Svelte and TypeScript, builds assets and compiles Go with CGO disabled. Stop the release before replacing it. The source embeds `web/dist`, so build the frontend before manual `go test ./...` on a fresh checkout. The development launcher watches frontend files and forces dry run. Refresh after a frontend rebuild. Stop with Ctrl+C.
+- Build uses `npm ci`, checks Svelte and TypeScript, builds assets and compiles Go with CGO disabled. Stop the release before replacing it. The source embeds the top-level JS and CSS under `web/dist/assets`, the entry page and a manifest, so build the frontend before manual `go test ./...` on a fresh checkout. The development launcher watches frontend files and forces dry run. Refresh after a frontend rebuild. Stop with Ctrl+C.
+- After preparing the Material Design icon library as described above, run `.\scripts\release.ps1 -Race` to build in a fresh staging directory, run the tests and create a Windows ZIP and SHA-256 checksum in `outputs`. The archive contains only the executable, matching backgrounds, icon library and notices.
 - Tests use Playwright Chromium. On a fresh machine, run `web\node_modules\.bin\playwright.cmd install chromium` after building. The optional backup argument adds a read-only comparison. Set `$env:MACRODECK_VERIFY_HOME="1"` for read-only checks of the paired Home Assistant targets on this PC. Live Home requests are tested on a local mock only. Tests create a project-local marker program in `tests/sandbox`. No selected action is invoked live. For race detection use `-Race` with a compatible Windows C compiler. The test script enables CGO temporarily and detects the project-local LLVM-MinGW toolchain in `work` when present. It restores the environment after testing.
 - The [measurement procedure](benchmarks/README.md) describes the raw CSV files and report. Install its Python dependencies for benchmarks only. `-Smoke` runs short checks in `work`. A full run writes new measurements to `benchmarks/raw-v2` and generates `reports/Macro-Deck-v2.pdf`. Archive previous measurements before a new full run.
 - Third-party notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Keep them with redistributed copies and review personal configuration before sharing a build.

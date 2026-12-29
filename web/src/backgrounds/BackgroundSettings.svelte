@@ -1,7 +1,7 @@
 <script lang="ts">
   import {Image,FolderOpen,RefreshCcw,Snowflake,Check,Layers} from '@lucide/svelte'
   import {clone} from '../model'
-  import Backdrop from './Backdrop.svelte'
+  import Backdrop from './Background.svelte'
   import Slider from './Slider.svelte'
   import {wallpaperDefaults,type Wallpaper,type Mode} from './options'
 

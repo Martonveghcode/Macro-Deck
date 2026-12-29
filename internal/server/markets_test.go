@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -30,7 +31,7 @@ func TestMarketRefresh(t *testing.T) {
 	cache := marketCache{client: client}
 	m := config.MarketSettings{Symbols: []string{"^GSPC"}, Minutes: 30}
 	for range 2 {
-		q := cache.load(m).Quotes[0]
+		q := cache.load(t.Context(), m).Quotes[0]
 		if q.Price != 105 || q.Change == nil || *q.Change < 4.99 || *q.Change > 5.01 || q.Stale {
 			t.Fatal(q)
 		}
@@ -39,10 +40,28 @@ func TestMarketRefresh(t *testing.T) {
 		t.Fatal("duplicate refresh")
 	}
 	cache.values["^GSPC"] = cachedQuote{quote: cache.values["^GSPC"].quote}
-	if q := cache.load(m).Quotes[0]; !q.Stale || q.Price != 105 {
+	if q := cache.load(t.Context(), m).Quotes[0]; !q.Stale || q.Price != 105 {
 		t.Fatal(q)
 	}
 }
+func TestMarketCancelOnTabExit(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var calls atomic.Int32
+	cache := marketCache{client: &http.Client{Transport: marketTransport(func(req *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		cancel()
+		if req.Context().Err() == nil {
+			t.Error("quote request outlived tab")
+		}
+		return nil, context.Canceled
+	})}}
+	cache.load(ctx, config.MarketSettings{Symbols: []string{"A", "B", "C", "D", "E", "F"}, Minutes: 5})
+	if calls.Load() < 1 || calls.Load() > 4 || len(cache.values) != 0 {
+		t.Fatal("abandoned quotes started queued requests or populated cache", calls.Load())
+	}
+}
+
 func TestLocalSearch(t *testing.T) {
 	ed := Editor{}
 	ed.markets.client = &http.Client{Transport: marketTransport(func(req *http.Request) (*http.Response, error) {

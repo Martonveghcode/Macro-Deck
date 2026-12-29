@@ -14,11 +14,16 @@ export async function testWidgets(ctx,link,path){
     mic:{muted:true},volume:{volume:35},
     battery:[{name:'Mouse',level:80,connected:true},{name:'Gamepad',level:15,connected:false}],
     system:{cpu:23,memory:67,gpu:53,vram:22,down:134000,up:4096},
-    calendar:[{title:'Project meeting',calendar:'School',start:new Date(now).toISOString(),end:new Date(now+7200000).toISOString(),location:'Conference room',
+    calendar:[{title:'Project meeting',color:'#ffee00',calendar:'School',start:new Date(now).toISOString(),end:new Date(now+7200000).toISOString(),location:'Conference room',
       description:'Agenda &amp; notes<br><a href="https://example.com/join?a=1&amp;b=2">Join meeting</a> or https://example.org/notes. <a href="javascript:void(0)">Text only</a>'}],
     usage:{open:true,tokens:123,limits:{primary:{usedPercent:22,windowDurationMins:300,resetsAt:now/1000+1200},secondary:{usedPercent:54,windowDurationMins:10080,resetsAt:now/1000+36000}}}
   }
-  await page.route('**/api/device/*',r=>r.fulfill({json:values[r.request().url().split('/').pop()]}))
+  const polls=[]
+  await page.route('**/api/device/*',r=>{
+    const key=r.request().url().split('/').pop()
+    polls.push(key)
+    return r.fulfill({json:values[key]})
+  })
   const otherWeeks=[[-7,'Previous week event'],[7,'Next week event']].map(([offset,title])=>{
     const start=new Date(now)
     start.setDate(start.getDate()+offset)
@@ -80,6 +85,7 @@ export async function testWidgets(ctx,link,path){
     }
   }
   await s.route('**/api/icons',r=>r.fulfill({json:{'test-icon':'M0 0 L12 12 L0 24 Z'}}))
+  await s.getByLabel('Enable live actions').waitFor()
   await click('Buttons')
   await click('Material icons')
   await click('Use test-icon')
@@ -123,12 +129,14 @@ export async function testWidgets(ctx,link,path){
   await move(620,0)
   await page.getByText('35%').waitFor()
   await input('Volume step (%)').fill('8')
+  await click('Glass')
   await click('Add Calendar')
   await input('Time window').selectOption('seven')
   await input('Agenda layout').selectOption('columns')
   await click('Large')
   await page.getByText('Project meeting').first().waitFor()
   assert.equal(await page.locator('.agenda .day').count(),7)
+  assert.deepEqual(await page.locator('.agenda .timed-event').first().evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).borderLeftWidth]),['rgb(255, 238, 0)','0px'])
   const previousWeek=button(page,'Previous week'),nextWeek=button(page,'Next week')
   assert.equal(await nextWeek.count(),0)
   await input('Show week navigation').check()
@@ -160,7 +168,7 @@ export async function testWidgets(ctx,link,path){
   await input('Show remaining allowance').check()
   await page.getByText('46% left').waitFor()
   assert.equal(await page.getByText(/Resets /).count(),2)
-  await click('Add news')
+  await click('Add news button')
   await move(850,330)
   await s.locator('.parts summary').click()
   await click('News label')
@@ -196,6 +204,7 @@ export async function testWidgets(ctx,link,path){
   assert.equal(display.widgets.length,7)
   assert.equal(display.widgets.find(w=>w.kind==='calendar').agenda.weekNavigation,true)
   assert.equal(display.widgets.find(w=>w.kind==='volume').step,8)
+  assert.equal(display.widgets.find(w=>w.kind==='volume').controlStyle,'glass')
   assert.equal(display.widgets.at(-1).parts.label.hidden,true)
   assert.equal(cfg.display.wallpaper.scenes.length,2)
   await page.reload({waitUntil:'domcontentloaded'})
@@ -295,6 +304,78 @@ export async function testWidgets(ctx,link,path){
   await page.locator('.volume').getByText('Dry run').waitFor()
   await button(page,'Unmute microphone').click()
   await page.locator('.mic').getByText('Dry run').waitFor()
+  const next=page.waitForEvent('popup')
+  await button(page,'Settings').click()
+  const editor=await next
+  observe(editor)
+  editor.setDefaultTimeout(5000)
+  const pick=name=>button(editor,name).click()
+  const field=name=>editor.getByLabel(name,{exact:true})
+  const number=async(name,value)=>{
+    await field(name).fill(String(value))
+    await field(name).press('Tab')
+  }
+  await editor.getByLabel('Enable live actions').waitFor()
+  await pick('Tabs')
+  await pick('Empty tab')
+  await field('Tab name').fill('Research')
+  await page.locator('.widget-frame').first().waitFor({state:'hidden'})
+  assert.equal(await page.locator('.tile').count(),0)
+  const idle=polls.length
+  await pick('Widgets')
+  await pick('Add Clock')
+  await editor.locator('.parts summary').click()
+  for(const [name,selector] of [['Analog face','.dial'],['Digital time','time'],['Date','.date'],['Minute digits','.minutes']]){
+    await pick(name)
+    await field('Show element').uncheck()
+    await page.locator('.clock '+selector).waitFor({state:'hidden'})
+    await field('Show element').check()
+    await page.locator('.clock '+selector).waitFor()
+  }
+  await field('Floating').check()
+  await number('X',0)
+  await number('Y',0)
+  const clock=page.locator('.clock')
+  await page.waitForFunction(()=>Math.abs(document.querySelector('.clock').getBoundingClientRect().bottom-innerHeight)<1)
+  const area=await clock.boundingBox()
+  const bounds=await button(page,'Move clock').boundingBox()
+  for(const k of ['x','y','width','height'])assert(Math.abs(area[k]-bounds[k])<1)
+  await pick('Remove widget')
+  await pick('Add Spotify')
+  const original=await field('Width').inputValue()
+  await editor.getByLabel('When Spotify closes').selectOption('new:output')
+  await number('Width',570)
+  await number('Y',0)
+  await number('X',0)
+  await pick('Spotify')
+  assert.equal(await field('Width').inputValue(),original)
+  await button(page,'Move spotify').press('Delete')
+  await button(editor,'Add Spotify').waitFor()
+  await pick('Add news button')
+  await field('Button title').fill('Science')
+  await field('Show sources').uncheck()
+  await field('Use various sources').check()
+  await editor.getByLabel('Target number of sites').selectOption('4')
+  await field('News prompt').fill('Report on recent scientific results.\n'+('Include details. '.repeat(20)))
+  await editor.getByLabel('Model',{exact:true}).selectOption('gpt-6.2-sol')
+  await pick('Duplicate widget')
+  await field('Button title').fill('Space')
+  await page.waitForTimeout(2100)
+  assert.equal(polls.length,idle)
+  const saving=editor.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='PUT')
+  await pick('Save changes')
+  const response=await saving
+  assert.equal(response.status(),200,await response.text())
+  await pick('Done')
+  const research=JSON.parse(await readFile(path,'utf8')).tabs.at(-1).display
+  assert(research.noGrid&&research.hideMedia&&research.hideClock)
+  const [output,...buttons]=research.widgets
+  assert.equal(buttons.length,2)
+  assert(buttons.every(w=>w.hideSources&&w.siteCount===4))
+  assert(buttons.every(w=>w.output===output.id&&w.model==='gpt-6.2-sol'&&w.topic.length>180))
+  await button(page,'Research').click()
+  await button(page,'Search news for Science').click()
+  await page.locator('[aria-label="News output"]').getByText(/Dry run/).waitFor()
   assert.deepEqual(actions,[])
   assert.deepEqual(errors,[])
   await page.close()

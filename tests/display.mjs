@@ -24,7 +24,7 @@ const url='http://'+ip+':'+deck.port
 const browser=await chromium.launch()
 let app,exit
 async function start(){
-  app=spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',profile,'-stdio','-open=false'],
+  app=spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',profile,'-tray=false','-open=false'],
     {windowsHide:true,stdio:['pipe','pipe','inherit'],env:{...process.env,LOCALAPPDATA:dir,MACRODECK_HA_TOKEN:''}})
   exit=once(app,'exit')
   for await (const line of createInterface({input:app.stdout})) {
@@ -33,7 +33,7 @@ async function start(){
   throw Error('App failed to start')
 }
 async function stop(){
-  if(app.exitCode===null)app.stdin.end('stop\n')
+  if(app.exitCode===null)app.stdin.end()
   assert.equal((await exit)[0],0)
 }
 try {
@@ -53,6 +53,7 @@ try {
   await silk.goto(url,{waitUntil:'domcontentloaded'})
   const input=silk.getByLabel('Pairing code')
   await input.waitFor()
+  assert.equal((await ctx.request.get(url+'/api/prompt/inbox')).status(),401)
   await silk.screenshot({path:'work/display-login.png'})
   const connect=silk.getByRole('button',{name:'Connect',exact:true})
   await input.fill(code==='00000000'?'11111111':'00000000')
@@ -65,6 +66,11 @@ try {
   await silk.locator('.pad').first().tap()
   await silk.getByText('Dry run ✓').first().waitFor()
   assert.equal((await ctx.request.get(url+'/api/settings')).status(),404)
+  const inbox=await ctx.newPage()
+  await inbox.goto(url+'/api/prompt/inbox',{waitUntil:'domcontentloaded'})
+  await inbox.getByText('Local only').waitFor({timeout:5000})
+  assert.equal((await ctx.request.get(url+'/prompt/history')).status(),401)
+  await inbox.close()
   const state=await ctx.storageState()
   assert(state.cookies.some(c=>c.httpOnly&&c.expires>Date.now()/1000+86400))
   await ctx.close()
@@ -82,7 +88,7 @@ try {
   await pc.getByText('Turn off and forget').click()
   await pc.getByText('Enable and get code').waitFor()
   assert.deepEqual(errors,[])
-  console.log('Passed LAN pairing, wrong code, dry-run action, settings isolation, restart, sign-out and disable')
+  console.log('Passed LAN pairing, wrong code, dry-run action, private inbox, settings isolation, restart, sign-out and disable')
 } finally {
   await browser.close()
   await stop()

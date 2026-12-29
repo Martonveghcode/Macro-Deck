@@ -1,3 +1,5 @@
+import { testWidgetUpdates } from './widget-updates.mjs'
+import { testCalendarPoll } from './calendar-poll.mjs'
 import { testWidgets } from './widgets.mjs'
 import { testGrid } from './grid.mjs'
 import { testTabs } from './tabs.mjs'
@@ -23,7 +25,7 @@ const path = 'work/layout-' + process.pid + '.local.json'
 await writeFile(path, JSON.stringify(config), {flag:'wx'})
 port.close()
 await once(port,'close')
-const app = spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',path,'-open=false','-stdio'],{windowsHide:true,stdio:['pipe','pipe','inherit']})
+const app = spawn(process.env.MACRODECK_TEST_EXE||'outputs/MacroDeck.exe',['-config',path,'-open=false','-tray=false'],{windowsHide:true,stdio:['pipe','pipe','inherit'],env:{...process.env,LOCALAPPDATA:fileURLToPath(new URL('../work/test-profile/',import.meta.url)),MACRODECK_HA_TOKEN:''}})
 const exit = once(app,'exit')
 let browser
 try {
@@ -50,7 +52,7 @@ try {
   assert.equal(await page.locator('.empty').count(),4)
   for(const [width,height] of [[1340,800],[960,573],[1024,520],[800,480],[1920,1080]]){
     await page.setViewportSize({width,height})
-    await page.waitForFunction(([w,h])=>Math.abs(document.querySelector('main').clientWidth-Math.min(w,h*67/40))<1,[width,height])
+    await page.waitForFunction(([w,h])=>Math.abs(document.querySelector('main').clientWidth-w)<1,[width,height])
     const layout=await page.evaluate(()=>{
       const main=document.querySelector('main').getBoundingClientRect()
       const buttons=[...document.querySelectorAll('.board .pad, .board .empty')].map(b=>b.getBoundingClientRect())
@@ -62,7 +64,7 @@ try {
     })
     await page.screenshot({path:'work/deck-'+width+'.png'})
     console.log(width,height,layout)
-    assert(layout.fits&&Math.abs(layout.aspect-67/40)<.001)
+    assert(layout.fits&&Math.abs(layout.aspect-width/height)<.001)
     assert.equal(layout.cols,4);assert.equal(layout.rows,4)
     assert.equal(layout.clipped.length,0); assert(layout.padH>75)
     rows.push([width,height,layout.padW,layout.padH,layout.aspect,layout.rows,layout.cols,layout.clipped.length])
@@ -121,9 +123,11 @@ try {
   const media=await ctx.newPage()
   media.setDefaultTimeout(4000)
   const testDisplay=await page.evaluate(async()=>{const r=await fetch('/api/settings',{headers:{Authorization:'Bearer '+sessionStorage.getItem('deck.key')}});return (await r.json()).deck.display})
+  await testCalendarPoll(ctx,link,testDisplay)
   await media.addInitScript(display=>{
     const original=window.fetch
     window.fetch=async (url,options)=>{
+      if(url==='/api/media')return new Response(new ReadableStream())
       if(url!=='/api/events') return original(url,options)
       const body=new ReadableStream({
         start(controller){
@@ -132,10 +136,14 @@ try {
             id:'light.mock_'+i,name,state:i===1?'on':'off',brightness:i===1?150:0,dimmable:i!==2,color:!i
           }))
           display.mediaFallback='brief'
-          display.widgets=[{kind:'news',id:'brief',frame:{x:0,y:0,width:300,height:180},topic:'Astronomy'}]
+          display.widgets=[{kind:'news',hideSources:true,id:'brief',frame:{x:960,y:410,width:300,height:180},topic:'Astronomy'},
+            {kind:'tasks',id:'todo',taskLists:['demo'],frame:{x:420,y:510,width:315,height:175}},
+            {kind:'output',id:'answer',parts:{label:{hidden:true}},frame:{x:50,y:185,width:540,height:340}},
+            {kind:'news',id:'prompt',title:'Weather',topic:'Detailed forecast',output:'answer',frame:{x:50,y:535,width:200,height:65}}]
           send(0,'snapshot',{display,profile:'Fixture',live:true,slots:[{label:'Example',id:'example',icon:'app'},...Array(15).fill(null)],results:{},media:{open:false,available:false},
             home:{enabled:true,hidden:[],order:[],presets:[]},connection:{status:'connected',devices}})
           let seq=0
+          send(++seq,'media',{open:false,available:false})
           const sample=document.createElement('canvas').toDataURL()
           window.emitPlayback=playback=>send(++seq,'media',{open:playback!=='closed',available:true,playback,title:'Test track',artist:'Test artist',artwork:sample})
           window.emitResult=(id,status)=>send(++seq,'result',{run:1,id,status})
@@ -144,11 +152,19 @@ try {
       return new Response(body,{headers:{'Content-Type':'text/event-stream'}})
     }
   },testDisplay)
+  let taskWrites=0,capacity=0
+  await media.route('**/api/tasks/demo',route=>route.fulfill({json:{title:'Work',tasks:[{id:'one',title:'Review slides'}]}}))
+  await media.route('**/api/tasks/demo/one',route=>{
+    assert.equal(route.request().method(),'POST')
+    return ++taskWrites===1?route.fulfill({status:502,body:'Retry task'}):route.fulfill({status:204})
+  })
+  media.on('request',req=>{if(req.url().endsWith('/api/news/0/prompt'))capacity=+req.headers()['x-news-words']})
+  await media.route('**/api/news/0/prompt',route=>route.fulfill({json:{headline:'Forecast',summary:'## Today\n\n- **Snow**\n- [Details](https://example.org)\n\n<img src=x onerror=alert(1)> [Unsafe](javascript:alert(1))',source:'https://example.org'}}))
   let searches=0
   await media.route('**/api/news/0/brief',route=>{
     searches++
     assert.equal(route.request().postData(),null)
-    return route.fulfill({json:{headline:'Sample update',summary:'A test brief.',source:'https://example.org/article'}})
+    return route.fulfill({json:{headline:'Sample update',summary:'A test brief. [AP](https://example.org/article) https://example.org',source:''}})
   })
   const controls=[]
   await media.route('**/api/run/*',route=>{
@@ -162,15 +178,37 @@ try {
   await media.locator('.pad.feedback svg').waitFor()
   assert.equal(await media.locator('.pad.feedback').innerText(),'')
   assert.equal(searches,0)
+  const task=media.getByRole('button',{name:'Complete Review slides'})
+  await task.tap()
+  await media.getByText('Retry task').waitFor()
+  await task.tap()
+  await media.getByText('All caught up').waitFor()
+  assert.equal(taskWrites,2)
+  await media.getByRole('button',{name:'Search news for Weather'}).tap()
+  await media.locator('.answer li strong').getByText('Snow').waitFor()
+  assert.equal(await media.locator('.answer img,.answer a[href^="javascript:"]').count(),0)
+  assert.equal(await media.locator('.answer a').count(),1)
+  assert(capacity>20&&capacity<200)
+  const output=media.locator('[aria-label="News output"]')
+  const outputBox=await output.boundingBox()
+  const stamp=await output.locator('footer time').boundingBox()
+  const headline=await output.locator(':scope > strong').boundingBox()
+  assert(headline.y-outputBox.y<18)
+  assert(outputBox.x+outputBox.width-stamp.x-stamp.width<18&&outputBox.y+outputBox.height-stamp.y-stamp.height<18)
   await media.getByRole('button',{name:'Search news for Astronomy'}).tap()
   await media.getByText('Sample update').waitFor()
   assert.equal(searches,1)
-  const replacement=await media.locator('.widget-frame:has(.news)').boundingBox()
+  const hiddenLinks=media.locator('[aria-label="News"]:has-text("Sample update")')
+  assert.equal(await hiddenLinks.locator('a').count(),0)
+  assert(!/example.org|AP/.test(await hiddenLinks.innerText()))
+  const replacement=await media.locator('.widget-frame:has([aria-label="Search news for Astronomy"])').boundingBox()
   await media.evaluate(()=>window.emitPlayback('playing'))
   await media.getByText('Test track').waitFor()
   await media.locator('.media img').evaluate(img=>img.decode())
-  assert.equal(await media.locator('.news').count(),0)
-  assert.deepEqual(await media.locator('.widget-frame:has(.media)').boundingBox(),replacement)
+  assert.equal(await media.locator('[aria-label="Search news for Astronomy"]').count(),0)
+  const spotifyBox=await media.locator('.widget-frame:has(.media)').boundingBox()
+  assert.notEqual(spotifyBox.width,replacement.width)
+  assert.notEqual(spotifyBox.height,replacement.height)
   await media.getByText('Test artist').waitFor()
   for(const name of ['Previous track','Pause','Next track']){
     const completed=media.waitForResponse(r=>r.status()===202)
@@ -218,6 +256,7 @@ try {
   }
   await media.close()
   console.log('Passed isolated media controls and individual light buttons')
+  await testWidgetUpdates(ctx,link)
   await testStudio(ctx,link,path)
   await testGrid(ctx,link,path)
   await testTabs(ctx,link,path)
@@ -226,7 +265,7 @@ try {
   console.log('Passed touch success and failure, SSE reset and reconnect, calibration, layout and idle stream checks in Chromium',browser.version())
 } finally {
   if(browser) await browser.close()
-  if(app.exitCode===null) app.stdin.end('stop\n')
+  if(app.exitCode===null) app.stdin.end()
   await unlink(path)
   await unlink(path+'.bak').catch(e=>{if(e.code!=='ENOENT')throw e})
   assert.equal((await exit)[0],0)

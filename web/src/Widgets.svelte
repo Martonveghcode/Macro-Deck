@@ -1,9 +1,10 @@
 <script lang="ts">
-  import {ChartNoAxesCombined,Copy,Trash2,Move,Grid2X2,Rows3,Newspaper,RefreshCcw,Clock3,AudioLines,Monitor,Mic,Volume2,Battery,CalendarDays,ChartPie} from '@lucide/svelte'
+  import {Play,Plus,ListChecks,ChartNoAxesCombined,Copy,Trash2,Move,Grid2X2,Rows3,Newspaper,RefreshCcw,Clock3,AudioLines,Monitor,Mic,Volume2,Battery,CalendarDays,ChartPie} from '@lucide/svelte'
   import {clone,overlap,W,H,type Deck,type Tab,type Widget,type Item,type Frame,type StockOptions} from './model'
+  import NewsSettings from './NewsSettings.svelte'
   import Parts from './Parts.svelte'
   import DeviceSettings from './DeviceSettings.svelte'
-  import {labels,newStocks,fitFrame,occupied,position,widgetId,stockColumns,items,placement,enabled,panel,floating,setFloating,fill,radius,title} from './widgets'
+  import {labels,newStocks,fitFrame,occupied,position,widgetId,stockColumns,items,removeWidget,replacementFor,enabled,panel,floating,tightPanel,setFloating,fill,radius,title} from './widgets'
   import WidgetFrame from './WidgetFrame.svelte'
   import MarketSettings from './MarketSettings.svelte'
   import ClockSettings from './ClockSettings.svelte'
@@ -11,26 +12,47 @@
   const d=$derived(current.display)
   const list=$derived(items(d))
   const active=$derived(list.find(w=>w.id===selected)||list[0])
-  const replacement=$derived(!d.hideMedia&&active.id===d.mediaFallback)
-  const frame=$derived(placement(d,active))
+  const replacement=$derived(replacementFor(d,active.id))
+  const frame=$derived(active.frame)
   const style=$derived(panel(active))
-  const blocks=$derived(occupied(current,replacement?'@spotify':active.id))
+  const blocks=$derived(occupied(current,replacement||active.id))
   const covered=$derived(blocks.some(b=>overlap(b,frame)))
   const mediaControls=[['previous','Previous track','#f0f6fc'],['next','Next track','#f0f6fc'],['play','Play / pause icon','#090e13'],['disc','Play button fill','#f8fafc']] as const
-  const extras=['system','mic','volume','calendar','battery','usage'] as const
-  function add(kind:typeof extras[number]){
+  const extras=['prompt','system','mic','volume','calendar','tasks','battery','usage'] as const
+  const kinds=['clock','stocks','output','news',...extras] as const
+  type Kind=typeof kinds[number]|'spotify'
+  function add(kind:Kind){
     const id=widgetId()
     const frame=(width:number,height:number)=>position(current,width,height)
     switch(kind){
+      case 'spotify':
+      case 'clock':{
+        const clock=kind==='clock'
+        const i=d.tiles.length-(clock?2:1)
+        if(d.tiles[i].hidden)d.tiles[i]={...frame(clock?300:290,clock?360:380),shape:'default'}
+        if(clock)d.hideClock=false
+        else d.hideMedia=false
+        selected=clock?'@clock':'@spotify'
+        return
+      }
+      case 'stocks':return append(newStocks(current))
+      case 'output':return append({id,kind,frame:frame(540,400),title:'Output '+(list.filter(w=>w.kind==='output').length+1)})
+      case 'news':{
+        const output=d.widgets?.find(w=>w.kind==='output'&&!w.hidden)?.id
+        return append({id,kind,frame:output?frame(220,64):frame(360,290),title:'Headlines',topic:'World news today',output})
+      }
       case 'system':return append({id,kind,frame:frame(440,280),monitor:{metrics:['cpu','memory','gpu','vram','down','up'],seconds:2,history:45,columns:2,mode:'both'}})
       case 'mic':return append({id,kind,frame:frame(160,130)})
+      case 'prompt':return append({id,kind,frame:frame(230,74)})
       case 'volume':return append({id,kind,frame:frame(270,120),step:5})
       case 'battery':return append({id,kind,frame:frame(310,210)})
       case 'usage':return append({id,kind,frame:frame(340,280),onlyOpen:true})
+      case 'tasks':return append({id,kind,frame:frame(370,360)})
       case 'calendar':return append({id,kind,frame:frame(420,340),agenda:{range:'today',layout:'list',max:30}})
     }
   }
-  const icons={system:Monitor,mic:Mic,volume:Volume2,battery:Battery,calendar:CalendarDays,usage:ChartPie,clock:Clock3,spotify:AudioLines,news:Newspaper,stocks:ChartNoAxesCombined}
+  const controlStyles=[["classic","Classic"],["circle","Circle"],["square","Square"],["glass","Glass"],["halo","Halo"],["satin","Satin"]] as const
+  const icons={prompt:AudioLines,tasks:ListChecks,output:Newspaper,system:Monitor,mic:Mic,volume:Volume2,battery:Battery,calendar:CalendarDays,usage:ChartPie,clock:Clock3,spotify:AudioLines,news:Newspaper,stocks:ChartNoAxesCombined}
   function append(w:Widget){
     if(w.kind==='stocks')deck.markets??={symbols:[],minutes:30}
     d.widgets??=[]
@@ -38,41 +60,127 @@
     selected=w.id
   }
   function duplicate(w:Item){
-    if(w.kind!=='clock'&&w.kind!=='spotify')append({...clone(w),id:widgetId(),frame:position(current,w.frame.width,w.frame.height)})
+    if(w.kind==='clock'||w.kind==='spotify')return
+    const copy={...clone(w),id:widgetId(),frame:position(current,w.frame.width,w.frame.height)}
+    if(copy.kind==='usage')delete copy.fallback
+    append(copy)
   }
   function remove(){
-    if(d.mediaFallback===active.id)delete d.mediaFallback
-    d.widgets=d.widgets?.filter(item=>item.id!==active.id)
-    selected=d.widgets?.[0]?.id||'@clock'
+    removeWidget(d,active)
+    selected=items(d)[0]?.id||''
   }
+  const otherWidgets=$derived([deck,...deck.tabs||[]].filter(t=>t.display!==d)
+    .flatMap(t=>(t.display.widgets||[]).map(w=>({w,label:t.profile+' · '+title(w,items(t.display))}))))
+  function chooseReplacement(owner:Item,value:string){
+    if(value.startsWith('copy:')){
+      const original=otherWidgets[Number(value.slice(5))]?.w
+      if(!original)return
+      const copy=clone(original)
+      copy.id=widgetId()
+      if(copy.kind==='news')delete copy.output
+      if(copy.kind==='usage')delete copy.fallback
+      append(copy)
+      value=copy.id
+    }
+    const create=value.startsWith('new:')
+    if(create){
+      add(value.slice(4) as Kind)
+      value=selected
+    }
+    const target=items(d).find(w=>w.id===value)
+    if(target){
+      if(target.kind==='clock')d.hideClock=false
+      else panel(target).hidden=false
+      if(create){
+        const {x,y,height}=owner.frame
+        Object.assign(target.frame,fitFrame({...target.frame,x,y:y+height-target.frame.height}))
+      }
+    }
+    if(value){
+      if(d.mediaFallback===value)delete d.mediaFallback
+      for(const w of d.widgets||[])if(w.kind==='usage'&&w.fallback===value)delete w.fallback
+    }
+    if(owner.kind==='spotify')d.mediaFallback=value
+    if(owner.kind==='usage')owner.fallback=value
+  }
+  function coordinate(f:Frame,key:keyof Frame){return key==='y'?H-f.y-f.height:f[key]}
   function setNumber(key:keyof Frame,e:Event){
     const input=e.currentTarget as HTMLInputElement
-    if(Number.isFinite(input.valueAsNumber))Object.assign(frame,fitFrame({...frame,[key]:input.valueAsNumber}))
-    input.value=String(frame[key])
+    const value=input.valueAsNumber
+    if(Number.isFinite(value)){
+      if(tightPanel(active)&&(key==='width'||key==='height')){
+        const next=fitFrame({...frame,[key]:value})
+        if(key==='height')frame.y+=frame.height-next.height
+        frame[key]=next[key]
+        input.value=String(frame[key])
+        return
+      }
+      if(tightPanel(active)&&(key==='x'||key==='y')){
+        if(key==='x')frame.x=Math.min(W-1,Math.max(0,Math.round(value)))
+        else frame.y=H-frame.height-Math.min(H-1,Math.max(0,Math.round(value)))
+        input.value=String(coordinate(frame,key))
+        return
+      }
+      const next=fitFrame({...frame,[key]:value})
+      if(key==='y'||key==='height')next.y=H-next.height-(key==='y'?next.y:coordinate(frame,'y'))
+      Object.assign(frame,fitFrame(next))
+    }
+    input.value=String(coordinate(frame,key))
+  }
+  function fitClock(){
+    const board=window.opener?.document.querySelector('.board')
+    const clock=board?.querySelector('.clock')
+    if(!clock)return
+    const width=Math.max(...Array.from(clock.children,(child:Element)=>child.getBoundingClientRect().width))
+    const inset=parseFloat(getComputedStyle(clock).paddingLeft)
+    Object.assign(frame,fitFrame({...frame,width:Math.ceil((width+2*inset+4)*W/board.clientWidth)}))
   }
   function fitRows(s:StockOptions){
     const grid=s.view==='grid',rows=Math.ceil(s.symbols.length/stockColumns(s,frame.width))
     const both=s.symbols.some(k=>(s.metrics?.[k]||s.metric)==='both')
     const font=s.fontSize??(grid?24:17)
     const gap=s.gap??(grid?9:5)
-    const height=grid?font*((both?3.15:2.3)+(floating(active)?0:.7))+(s.valueGap??3)*(both?2:1):font*1.14
+    const height=grid?font*(both?3.15:2.3)+2*Math.min(.34*font,gap)+(s.valueGap??3)*(both?2:1):font*1.14
     Object.assign(frame,fitFrame({...frame,height:Math.ceil(height*rows+gap*(rows-1)+10)}))
   }
   function setView(s:StockOptions,grid:boolean){
     if(grid===(s.view==='grid'))return
     s.view=grid?'grid':'list'
-    if(replacement)return
     const width=grid?480:s.metric==='both'?250:180
     const height=Math.min(620,grid?Math.ceil(s.symbols.length/2)*126:s.symbols.length*40)
     const next=fitFrame({...frame,width,height})
     Object.assign(frame,blocks.some(b=>overlap(next,b))?position(current,width,height,active.id):next)
   }
 </script>
+{#snippet fallback(owner:Item,value:string|undefined)}
+  <label>When {owner.kind==='spotify'?'Spotify':'Codex'} closes<select value={value||''} onchange={e=>chooseReplacement(owner,e.currentTarget.value)}>
+    <option value="">Leave space empty</option>
+    {#each list.filter(w=>w.kind!=='spotify'&&w.id!==owner.id&&(owner.kind==='spotify'||w.kind!=='usage')&&(!replacementFor(d,w.id)||w.id===value)) as w}
+      <option value={w.id}>{title(w,list)}{w.kind==='news'?' · '+(w.title||w.topic):w.kind==='stocks'?' · '+w.stocks.symbols.slice(0,2).join(', '):''}</option>
+    {/each}
+    <optgroup label="Create a replacement">
+      {#each kinds.filter(k=>k==='clock'?!list.some(w=>w.kind===k):k!=='usage'||owner.kind==='spotify') as kind}
+        <option value={'new:'+kind}>New {labels[kind]}</option>
+      {/each}
+    </optgroup>
+    {#if otherWidgets.length}
+      <optgroup label="Copy from another tab">
+        {#each otherWidgets as item,i}
+          {#if owner.kind==='spotify'||item.w.kind!=='usage'}<option value={'copy:'+i}>{item.label}</option>{/if}
+        {/each}
+      </optgroup>
+    {/if}
+  </select></label>
+  <small>Each widget keeps its own position and size. Select the replacement to preview and edit it.</small>
+{/snippet}
 <section class="box">
   <h3>{current.profile}</h3>
     <div class="add">
-      <button class="subtle" onclick={()=>append(newStocks(current))}><ChartNoAxesCombined/>Add stocks</button>
-      <button class="subtle" onclick={()=>append({id:widgetId(),kind:'news',frame:position(current,360,290),topic:'World news today'})}><Newspaper/>Add news</button>
+      {#if !list.some(w=>w.kind==='clock')}<button class="subtle" onclick={()=>add('clock')}><Clock3/>Add Clock</button>{/if}
+      {#if !list.some(w=>w.kind==='spotify')}<button class="subtle" onclick={()=>add('spotify')}><AudioLines/>Add Spotify</button>{/if}
+      <button class="subtle" onclick={()=>add('stocks')}><ChartNoAxesCombined/>Add stocks</button>
+      <button class="subtle" onclick={()=>add('output')}><Newspaper/>Add output box</button>
+      <button class="subtle" onclick={()=>add('news')}><Newspaper/>Add news button</button>
       {#each extras as kind}
         {const AddIcon=$derived(icons[kind])}
         <button class="subtle" onclick={()=>add(kind)}><AddIcon/>Add {labels[kind]}</button>
@@ -83,41 +191,39 @@
       {const Icon=$derived(icons[w.kind])}
       <button aria-pressed={active.id===w.id} aria-label={title(w,list)} onclick={()=>selected=w.id}>
         <Icon/><span>{title(w,list)}
-          <small>{!enabled(d,w)&&w.id!==d.mediaFallback?'Hidden':!d.hideMedia&&d.mediaFallback===w.id?'Spotify off':w.kind==='news'?w.topic:w.kind==='stocks'?w.stocks.symbols.join(' · '):enabled(d,w)?'On':'Off'}</small>
+          <small>{replacementFor(d,w.id)?(replacementFor(d,w.id)==='@spotify'?'Spotify off':'Codex off'):!enabled(d,w)?'Hidden':w.kind==='news'||w.kind==='output'?w.title||labels[w.kind]:w.kind==='stocks'?w.stocks.symbols.join(' · '):enabled(d,w)?'On':'Off'}</small>
         </span>
       </button>
     {/each}
   </div>
 </section>
+{#if active}
 {#key active.id}
   <section class="box">
+    <div class="row">
+      <h3>{title(active,list)}</h3>
+      <div class="row">
+        {#if active.kind==='clock'&&!floating(active)&&!d.hideClock&&window.opener}<button class="plain" onclick={fitClock}>Fit clock width</button>{/if}
+        {#if active.kind==='stocks'}<button class="plain" onclick={()=>active.kind==='stocks'&&fitRows(active.stocks)}>Fit rows</button>{/if}
+        {#if active.kind!=='clock'&&active.kind!=='spotify'}<button class="small" title="Duplicate widget" aria-label="Duplicate widget" onclick={()=>duplicate(active)}><Copy/></button>{/if}
+        <button class="small danger" title="Remove widget" aria-label="Remove widget" onclick={remove}><Trash2/></button>
+      </div>
+    </div>
     {#if active.kind==='clock'}
-      {#if replacement}<h3>Clock</h3><small>Shown when Spotify closes. Change the replacement under Spotify to use the clock independently.</small>
-      {:else}<label class="switcher">Show clock<input type="checkbox" checked={!d.hideClock} onchange={e=>d.hideClock=!e.currentTarget.checked}/></label>{/if}
+      {#if !replacement}<label class="switcher">Show clock<input type="checkbox" checked={!d.hideClock} onchange={e=>d.hideClock=!e.currentTarget.checked}/></label>{/if}
     {:else if active.kind==='spotify'}
       <label class="switcher">Show Spotify when open<input type="checkbox" checked={!d.hideMedia} onchange={e=>d.hideMedia=!e.currentTarget.checked}/></label>
-      {#if !d.hideMedia}
-        <label>When Spotify closes<select value={d.mediaFallback||''} onchange={e=>{d.mediaFallback=e.currentTarget.value;const fallback=d.widgets?.find(v=>v.id===d.mediaFallback);if(fallback)fallback.hidden=false}}>
-          <option value="">Leave space empty</option>
-          {#each list.filter(w=>w.kind!=='spotify') as w}
-            <option value={w.id}>{title(w,list)}{w.kind==='news'?' · '+w.topic:w.kind==='stocks'?' · '+w.stocks.symbols.slice(0,2).join(', '):''}</option>
-          {/each}
-        </select></label>
-        <small>The replacement shares Spotify’s position and only appears when its window is closed. Select a widget above to preview it.</small>
-      {/if}
+      {#if !d.hideMedia}{@render fallback(active,d.mediaFallback)}{/if}
     {:else}
-      <div class="row">
-        <h3>{title(active,list)}</h3>
-        <div class="row">
-          {#if active.kind==='stocks'}<button class="plain" onclick={()=>active.kind==='stocks'&&fitRows(active.stocks)}>Fit rows</button>{/if}
-          <button class="small" title="Duplicate widget" aria-label="Duplicate widget" onclick={()=>duplicate(active)}><Copy/></button>
-          <button class="small danger" title="Remove widget" aria-label="Remove widget" onclick={remove}><Trash2/></button>
-        </div>
-      </div>
       {#if !replacement}<label class="switcher">Show widget<input type="checkbox" checked={!style.hidden} onchange={e=>style.hidden=!e.currentTarget.checked}/></label>{/if}
       {#if active.kind==='news'}
-        <label>News topic<input maxlength="180" placeholder="What should Luna look up?" bind:value={active.topic}/></label>
-        <small>Save and close settings, then tap the card to run a quick web search with GPT-6 Luna. Each search uses your signed-in Codex account.</small>
+        <NewsSettings widget={active} widgets={d.widgets||[]}/>
+      {:else if active.kind==='prompt'}
+        <small>Shows the latest prompt and its delivery or task status. Tap the widget to see the last ten prompts.</small>
+        <button class="subtle" onclick={()=>window.open('/prompt/inbox','prompt-inbox','popup=yes,width=530,height=700')}>Open prompt inbox</button>
+      {:else if active.kind==='output'}
+        <label>Output name<input maxlength="80" bind:value={active.title}/></label>
+        <small>Choose this box under Show answer in on any news button in this tab.</small>
       {:else if active.kind==='stocks'}
         {const s=$derived(active.stocks)}
         <div class="field-row">
@@ -140,6 +246,7 @@
         </div>
       {:else}
         <DeviceSettings w={active}/>
+        {#if active.kind==='usage'&&active.onlyOpen}{@render fallback(active,active.fallback)}{/if}
       {/if}
     {/if}
     {#if replacement||enabled(d,active)}
@@ -154,8 +261,8 @@
       <div class="field-row">
         {#each ['width','height','x','y'] as key}
           {const k=$derived(key as keyof Frame)}
-          <label>{k[0].toUpperCase()+k.slice(1)}<input type="number" min={k==='width'?120:k==='height'?40:0} max={k==='width'?W:k==='height'?H:k==='x'?W-frame.width:H-frame.height}
-            value={frame[k]} onchange={e=>setNumber(k,e)}/></label>
+          <label>{k[0].toUpperCase()+k.slice(1)}<input type="number" min={k==='width'?120:k==='height'?40:0} max={k==='width'?W:k==='height'?H:k==='x'?W-(tightPanel(active)?1:frame.width):H-(tightPanel(active)?1:frame.height)}
+            value={coordinate(frame,k)} onchange={e=>setNumber(k,e)}/></label>
         {/each}
       </div>
       <div class="row sizes">
@@ -170,7 +277,20 @@
           <option value="">Default</option><option value="start">Start</option><option value="center">Center</option><option value="end">End</option>
         </select></label>
       </div>
-      <Parts kind={active.kind} style={style}/>
+      {#if active.kind==='spotify'||active.kind==='volume'||active.kind==='mic'}
+        <fieldset>
+          <legend>Control style</legend>
+          <div class="styles">
+            {#each controlStyles as [key,label]}
+              <button class="subtle" aria-pressed={(style.controlStyle||'classic')===key} onclick={()=>style.controlStyle=key}>
+                <span data-controls={key}><i>{#if active.kind==='volume'}<Plus/>{:else}<Play fill="currentColor"/>{/if}</i></span>
+                {label}
+              </button>
+            {/each}
+          </div>
+        </fieldset>
+      {/if}
+      <Parts kind={active.kind} style={style} clock={active.kind==='clock'?d:undefined}/>
       <details>
         <summary><Move/> Position on dashboard</summary>
         <div class="map">
@@ -182,7 +302,7 @@
           </WidgetFrame>
         </div>
       </details>
-      <small>{replacement?'Position and size are shared with Spotify. ':''}Drag the widget or its corners. Arrow keys move one step, Shift moves ten.</small>
+      <small>X and Y measure from the dashboard’s bottom left to the widget’s bottom left. Drag the widget or its corners. Arrow keys move one step, Shift moves ten.</small>
       {#if covered}<small class="overlap">This widget overlaps another item.</small>{/if}
     {/if}
   </section>
@@ -212,7 +332,14 @@
     </section>
   {/if}
 {/key}
+{/if}
 <style>
+  fieldset{margin:0;padding:0;border:none;min-width:0}
+  legend{margin-bottom:8px;font-size:13px;font-weight:600}
+  .styles{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}
+  .styles button{display:grid;gap:7px;justify-items:center;padding:10px 0;font-size:12px}
+  .styles button[aria-pressed=true]{border-color:var(--highlight);background:var(--selection)}
+  .styles i{display:grid;place-items:center;width:2.5em;height:2.5em;color:var(--text)}
   .add,.sizes{display:flex;flex-wrap:wrap;gap:6px;justify-content:start}
   .add button{font-size:13px;padding:6px 10px}
   .choices{display:flex;gap:8px;flex-wrap:wrap}

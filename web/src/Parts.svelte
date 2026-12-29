@@ -1,27 +1,34 @@
 <script lang="ts">
   import {RotateCcw,Shapes} from '@lucide/svelte'
   import {parts,type DesignKind} from './design'
-  import type {PanelStyle,Part} from './model'
+  import type {PanelStyle,Part,Display} from './model'
   import IconPack from './IconPack.svelte'
-  let {kind,style:target}:{kind:DesignKind,style:PanelStyle}=$props()
+  let {kind,style:target,clock}:{kind:DesignKind,style:PanelStyle,clock?:Display}=$props()
   let key=$state(''),showPack=$state(false)
   const names=$derived(Object.entries(parts[kind]))
   const id=$derived(names.some(([k])=>k===key)?key:names[0][0])
   const p=$derived(target.parts?.[id]||{})
-  const icon=$derived(id==='icon'||(kind==='volume'&&['down','up'].includes(id))||(kind==='spotify'&&['previous','next','play'].includes(id))||(kind==='dashboard'&&['home','settings'].includes(id))||kind==='news'&&id==='refresh')
+  const icon=$derived(id==='icon'||(kind==='volume'&&['down','up'].includes(id))||(kind==='spotify'&&['previous','next','play','pause'].includes(id))||(kind==='dashboard'&&['home','settings'].includes(id))||kind==='news'&&id==='refresh')
   const shortcut=$derived(kind==='button'&&id==='icon')
   const mediaKey=$derived(kind==='spotify'&&icon)
-  const ownVisibility=$derived((kind==='clock'&&id!=='minutes')||(kind==='dashboard'&&id==='empty')||(kind==='system'&&['cpu','memory','gpu','vram','down','up'].includes(id)))
+  const clockKey=$derived(id==='dial'?'hideDial':id==='time'?'hideTime':id==='date'?'hideDate':undefined)
+  const hidden=$derived(clock&&clockKey?clock[clockKey]||p.hidden:p.hidden)
   function change(values:Part){
     target.parts??={}
     target.parts[id]={...p,...values}
   }
   function toggle(k:string){
+    if(clock&&clockKey){
+      clock[clockKey]=!hidden
+      if(p.hidden)change({hidden:false})
+      return
+    }
     target.parts??={}
     const old=target.parts[k]||{}
     target.parts[k]={...old,hidden:!old.hidden}
   }
   function reset(){
+    if(clock&&clockKey)clock[clockKey]=false
     if(target.parts)delete target.parts[id]
     showPack=false
   }
@@ -35,10 +42,10 @@
       {/each}
     </div>
     <div class="row">
-      {#if !ownVisibility}<label class="switcher">Show element<input type="checkbox" checked={!p.hidden} onchange={()=>toggle(id)}/></label>{/if}
+      <label class="switcher">Show element<input type="checkbox" checked={!hidden} onchange={()=>toggle(id)}/></label>
       <button class="plain" onclick={reset}><RotateCcw/>Reset element</button>
     </div>
-    {#if !p.hidden}
+    {#if !hidden}
       <div class="field-row">
         <label>Scale (%)<input type="number" min="10" max="400" value={p.scale??100} onchange={e=>change({scale:Math.max(10,Math.min(400,Math.round(+e.currentTarget.value)))})}/></label>
         {#if !shortcut&&!mediaKey}<label>Color<input type="color" value={p.color||'#f0f6fc'} oninput={e=>change({color:e.currentTarget.value})}/></label>{/if}

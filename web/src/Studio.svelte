@@ -3,7 +3,7 @@
   import {PanelsTopLeft,ChartNoAxesCombined} from '@lucide/svelte'
   import Tabs from './Tabs.svelte'
   import Widgets from './Widgets.svelte'
-  import {upgradeWidgets,items,placement} from './widgets'
+  import {upgradeWidgets,items,removeWidget} from './widgets'
   import {effects,animatePress} from './press'
   import type {Tab} from './model'
   import {LayoutGrid,SlidersHorizontal,Shapes,Palette,House,X,Check,Undo2,Redo2,RefreshCcw,Plus,
@@ -86,16 +86,12 @@
       const widget=items(current.display).find(w=>w.id===m.id)
       if(widget){
         if(m.remove){
-          const d=current.display
-          if(d.mediaFallback===m.id)delete d.mediaFallback
-          if(widget.kind==='clock')d.hideClock=true
-          else if(widget.kind==='spotify')d.hideMedia=true
-          else d.widgets=d.widgets?.filter(w=>w.id!==m.id)
+          removeWidget(current.display,widget)
           return
         }
         if(page!=='widgets')go('widgets')
         widgetId=m.id
-        if(m.frame)Object.assign(placement(current.display,widget),m.frame)
+        if(m.frame)Object.assign(widget.frame,m.frame)
       }
     }
     if(m.type==='select'){
@@ -126,9 +122,9 @@
     if(!draft)return
     if(tab>=tabNames.length)selectTab(0)
     if(selected>=count)selected=0
-    if(current.display.free)grid=false
+    if(current.display.free||current.display.noGrid)grid=false
     const list=items(current.display)
-    if(!list.some(w=>w.id===widgetId))widgetId=list[0].id
+    if(!list.some(w=>w.id===widgetId))widgetId=list[0]?.id||''
     track(JSON.stringify(draft))
     post({type:'preview',value:{tab,tabNames,backgroundEdit:page==='background',widgetEdit:page==='widgets',widgetId,pressEffect:draft.pressEffect,markets:draft.markets,profile:current.profile,display:{...current.display,wallpaper:draft.display.wallpaper},home:draft.home,slots:buttons,
       selected,pending,edit:page==='buttons'||(page==='layout'&&edit),resize,
@@ -211,7 +207,7 @@
     if(missing){error='Complete the label and target for '+(missing.label||'the selected button')+'.';return}
     const headers:Record<string,string>={'If-Match':String(info.revision)}
     if(data.live&&!JSON.parse(base).live){
-      if(!confirm('Enable real Windows launches, typing, audio, Spotify controls, on-demand Codex searches and Home Assistant actions when you save?'))return
+      if(!confirm('Enable real Windows launches, clicking and pasting, audio, Spotify controls, on-demand Codex searches and Home Assistant actions when you save?'))return
       headers['X-Enable-Live']='confirmed'
     }
     saving=true
@@ -310,9 +306,12 @@
               </div>
               {#if edit}
                 <div class="options">
+                  <label><input type="checkbox" checked={!current.display.noGrid} onchange={e=>current!.display.noGrid=!e.currentTarget.checked}/>Shortcut grid</label>
+                  {#if !current.display.noGrid}
                   <label><input type="checkbox" bind:checked={resize} disabled={grid}/>Touch resize</label>
                   <label><input type="checkbox" checked={!current.display.free} onchange={e=>setFree(current!.display,!e.currentTarget.checked)}/>Snap to grid</label>
                   <button class="subtle" disabled={current.display.free} aria-pressed={grid} onclick={()=>grid=!grid}><LayoutGrid/>{grid?'Done editing grid':'Edit grid'}</button>
+                  {/if}
                 </div>
               {:else}
                 <label class="switcher">Simulate a failed action<input type="checkbox" bind:checked={failure}/></label>
@@ -324,6 +323,10 @@
               {/key}
             {/if}
           {/if}
+          {#if current.display.noGrid}
+            <small>This tab only shows widgets. Enable the shortcut grid to use buttons again.</small>
+            <button class="subtle" onclick={()=>current!.display.noGrid=false}>Enable shortcut grid</button>
+          {:else}
           <div class="mini" style:--cols={current.display.columns.length} aria-label="Select a slot">
             {#each buttons as b,i}
               {const Icon=$derived(b?icons[b.icon]:Plus)}
@@ -349,8 +352,8 @@
                 {:else if macro.action.type==='store-app'}
                   <label>Store app<select bind:value={macro.action.value}>{#each apps as [value,name]}<option {value}>{name}</option>{/each}</select></label>
                 {:else if macro.action.type==='text'}
-                  <label>Text to type<textarea rows="3" maxlength="8192" bind:value={macro.action.value}></textarea></label>
-                  <p>Switch windows after tapping. Text is stored unencrypted.</p>
+                  <label>Text to paste<textarea rows="3" maxlength="8192" bind:value={macro.action.value}></textarea></label>
+                  <p>Hover your PC mouse over a text field until you see the I-beam, then tap the shortcut on the deck. It clicks there and pastes with Ctrl+V. This replaces the clipboard. Saved text is unencrypted.</p>
                 {:else if macro.action.type==='home'}
                   <ActionPicker bind:value={macro.action.value} home={draft.home} devices={connection.devices||[]} allowPresets/>
                 {:else}
@@ -403,6 +406,7 @@
               {/key}
             </section>
           {/if}
+        {/if}
         {:else if page==='style'}
           <section class="box">
             <div class="field-row">

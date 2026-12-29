@@ -25,15 +25,17 @@ type Engine interface {
 	Cancel(string, uint64) bool
 }
 type Server struct {
-	http             *http.Server
-	listener         net.Listener
-	store            *state.Store
-	engine           Engine
-	key              string
-	host             string
-	rx, tx, requests atomic.Uint64
-	stop             context.CancelFunc
-	remote           *remoteDeck
+	http     *http.Server
+	listener net.Listener
+	store    *state.Store
+	engine   Engine
+	key      string
+	host     string
+	serverMetrics
+	stop         context.CancelFunc
+	remote       *remoteDeck
+	prompts      *inbox
+	sharePrompts atomic.Bool
 }
 
 func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*Editor) (*Server, error) {
@@ -43,7 +45,8 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Server{store: store, engine: engine, key: rand.Text(), host: ln.Addr().String(), stop: stop}
-	s.listener = counterListener{ln, s}
+	s.listener = s.instrument(ln)
+	s.prompts = newInbox()
 	mux := http.NewServeMux()
 	for _, ed := range editors {
 		ed.routes(mux)
@@ -55,17 +58,35 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 		}
 	}
 	mux.HandleFunc("GET /api/events", s.stream)
+	mux.HandleFunc("GET /api/media", s.stream)
 	mux.HandleFunc("POST /api/run/{id}", s.start)
 	mux.HandleFunc("DELETE /api/run/{id}/{run}", s.cancel)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]bool{"ok": true}) })
 	mux.Handle("GET /", dashboard(web, true))
-	s.http = httpServer(ctx, s.guard(mux))
+	local := http.NewServeMux()
+	s.prompts.routes(local, true)
+	local.Handle("GET /", dashboard(web, true))
+	localhost := "localhost:" + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	byName, byIP, deck := originGuard(localhost, local), originGuard(s.host, local), s.guard(mux)
+	s.http = httpServer(ctx, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == localhost && (promptPath(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/assets/")) {
+			byName.ServeHTTP(w, r)
+		} else if promptPath(r.URL.Path) {
+			byIP.ServeHTTP(w, r)
+		} else {
+			deck.ServeHTTP(w, r)
+		}
+	}))
 	return s, nil
 }
 func dashboard(web fs.FS, editor bool) http.Handler {
 	static := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if editor && r.URL.Path == "/settings" {
+		if r.URL.Path == "/prompt/demo" {
+			http.Redirect(w, r, "/prompt/inbox", http.StatusTemporaryRedirect)
+			return
+		}
+		if editor && r.URL.Path == "/settings" || r.URL.Path == "/prompt/inbox" {
 			r.URL.Path = "/"
 		}
 		if strings.HasPrefix(r.URL.Path, "/assets/") && !strings.HasSuffix(r.URL.Path, "/") {
@@ -90,7 +111,6 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	return err
 }
-func (s *Server) Stats() (uint64, uint64, uint64) { return s.rx.Load(), s.tx.Load(), s.requests.Load() }
 
 func originGuard(host string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -114,8 +134,8 @@ func originGuard(host string, next http.Handler) http.Handler {
 }
 func (s *Server) guard(next http.Handler) http.Handler {
 	return originGuard(s.host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.requests.Add(1)
-		edit := r.Method == "PUT" && (r.URL.Path == "/api/calendar" || r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action" || r.URL.Path == "/api/remote")
+		s.countRequest()
+		edit := r.Method == "PUT" && (r.URL.Path == "/api/google" || r.URL.Path == "/api/calendar" || r.URL.Path == "/api/settings" || r.URL.Path == "/api/home/token" || r.URL.Path == "/api/home/action" || r.URL.Path == "/api/remote")
 		edit = edit || (r.Method == "POST" && (r.URL.Path == "/api/markets" || r.URL.Path == "/api/markets/search"))
 		if !edit && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
 			http.Error(w, "no body allowed", 413)
@@ -174,7 +194,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	events, unsubscribe := s.store.Subscribe()
+	subscribe := s.store.Subscribe
+	if r.URL.Path == "/api/media" {
+		subscribe = s.store.SubscribeMedia
+	}
+	events, unsubscribe := subscribe()
 	if events == nil {
 		http.Error(w, "too many streams", 503)
 		return
@@ -204,34 +228,4 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-}
-
-// Count HTTP bytes at the TCP boundary, including headers and chunk framing.
-type counterListener struct {
-	net.Listener
-	s *Server
-}
-
-func (l counterListener) Accept() (net.Conn, error) {
-	c, err := l.Listener.Accept()
-	if err != nil {
-		return nil, err
-	}
-	return counterConn{c, l.s}, nil
-}
-
-type counterConn struct {
-	net.Conn
-	s *Server
-}
-
-func (c counterConn) Read(b []byte) (int, error) {
-	n, e := c.Conn.Read(b)
-	c.s.rx.Add(uint64(n))
-	return n, e
-}
-func (c counterConn) Write(b []byte) (int, error) {
-	n, e := c.Conn.Write(b)
-	c.s.tx.Add(uint64(n))
-	return n, e
 }

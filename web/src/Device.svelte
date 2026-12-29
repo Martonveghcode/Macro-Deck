@@ -4,14 +4,13 @@
   import {part,spacing} from './design'
   import Glyph from './Glyph.svelte'
   import type {Widget} from './model'
-  import Calendar from './Calendar.svelte'
   import System from './System.svelte'
-  import {untrack} from 'svelte'
+  import {afterVisible,widgetRead} from './widgetPoll'
   type Limit={usedPercent:number,windowDurationMins:number,resetsAt:number}
   type Usage={open:boolean,tokens?:number,limits:{primary?:Limit,secondary?:Limit}}
   type Audio={volume:number|null,muted:boolean|null}
   type Cell={name:string,level:number,connected?:boolean}
-  let {w,edit,test,disabled}:{w:Widget,edit:boolean,test:boolean,disabled:boolean}=$props()
+  let {w,edit,test,disabled,onUsage}:{w:Widget,onUsage:(open:boolean)=>void,edit:boolean,test:boolean,disabled:boolean}=$props()
   let cells=$state<Cell[]>([]),quota=$state<Usage>(),audio=$state<Audio>(),busy=$state(false),level=$state<number>()
   let error=$state(''),status=$state('')
   const filter=$derived(w.kind==='battery'?w.filter?.trim().toLowerCase():'')
@@ -29,18 +28,18 @@
       const version=revision
       try{
         if(!document.hidden&&!busy){
-          const result=await api<unknown>('device/'+key,'GET',undefined,{},controller.signal)
+          const result=await widgetRead<unknown>('device/'+key,controller.signal)
           if(version!==revision||controller.signal.aborted)return
           if(key==='battery')cells=result as Cell[]
-          else if(key==='usage')quota=result as Usage
+          else if(key==='usage'){quota=result as Usage;onUsage(quota.open)}
           else audio=result as Audio
           error=''
         }
-      }catch{error='Device data unavailable'}
-      finally{if(!controller.signal.aborted)timer=setTimeout(poll,key==='battery'?45000:key==='usage'?15000:2000)}
+      }catch{if(!controller.signal.aborted)error='Device data unavailable'}
+      finally{if(!controller.signal.aborted)timer=setTimeout(poll,key==='battery'?45000:key==='usage'?120000:2000)}
     }
-    untrack(()=>void poll())
-    return ()=>{clearTimeout(timer);controller.abort()}
+    const cancel=afterVisible(()=>void poll())
+    return ()=>{cancel();clearTimeout(timer);controller.abort()}
   })
   async function set(n:number){
     level=undefined
@@ -57,13 +56,15 @@
   }
 </script>
 {#if w.kind==='calendar'}
-  <Calendar {w}/>
+  {#await import('./Calendar.svelte') then {default:Calendar}}
+    <Calendar {w}/>
+  {/await}
 {:else if w.kind==='system'}
   <System {w}/>
 {:else if w.kind==='usage'&&w.onlyOpen&&!edit&&quota&&!quota.open}
   <div class="dormant"></div>
 {:else}
-  <section class={['panel','device-widget',kind]} style={spacing(w)}>
+  <section data-controls={w.controlStyle} class={['panel','device-widget',kind]} style={spacing(w)}>
     {#snippet glyph()}
       <span class="icon" style={part(w,'icon')}>
         <Glyph value={w.parts?.icon}>

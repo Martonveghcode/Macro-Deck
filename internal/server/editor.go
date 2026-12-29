@@ -20,6 +20,7 @@ import (
 type Editor struct {
 	devices    devices
 	calendar   calendarFeed
+	google     googleService
 	markets    marketCache
 	news       newsService
 	mu         sync.Mutex
@@ -36,15 +37,22 @@ type Editor struct {
 }
 
 func NewEditor(d config.Deck, path string, dev bool, engine *macros.Engine, s *state.Store, h *home.Client) *Editor {
-	return &Editor{calendar: calendarFeed{file: path + ".calendar.dpapi"}, deck: d, path: path, dev: dev, engine: engine, state: s, home: h, rev: 1, selections: map[config.Action]bool{}}
+	e := &Editor{calendar: calendarFeed{file: path + ".calendar.dpapi"}, deck: d, path: path, dev: dev, engine: engine, state: s, home: h, rev: 1, selections: map[config.Action]bool{}}
+	e.google.file = path + ".google.dpapi"
+	e.google.load()
+	return e
 }
 func (e *Editor) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/settings", e.read)
 	e.deviceRoutes(m, false)
 	m.HandleFunc("GET /api/icons", iconPack)
+	m.HandleFunc("GET /api/google", e.google.status)
+	m.HandleFunc("PUT /api/google", e.google.configure)
+	m.HandleFunc("GET /api/google/lists", e.taskLists)
 	m.HandleFunc("PUT /api/calendar", e.calendar.configure)
 	m.HandleFunc("GET /api/calendar", e.calendar.status)
 	m.HandleFunc("POST /api/news/{tab}/{id}", e.brief)
+	m.HandleFunc("GET /api/news/models", e.news.models)
 	m.HandleFunc("GET /api/markets", e.marketData)
 	m.HandleFunc("POST /api/markets", e.marketData)
 	m.HandleFunc("POST /api/markets/search", e.searchMarkets)

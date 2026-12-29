@@ -92,8 +92,8 @@ export async function testTabs(ctx,link,path){
   await click('Apply grid')
   await click('Widgets')
   await click('Spotify')
-  await click('Add news')
-  await studio.getByLabel('News topic').fill('Astronomy')
+  await click('Add news button')
+  await studio.getByLabel('News prompt').fill('Astronomy')
   await studio.getByLabel('Floating').check()
   await page.locator('.bare .news').waitFor()
   await click('Spotify')
@@ -160,7 +160,10 @@ export async function testTabs(ctx,link,path){
     return el.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.transform?.includes('rotate')))
   })
   assert(animation)
+  // Cached prices may render before the delayed refresh starts.
+  const refresh=page.waitForRequest('**/api/markets')
   await button(page,before.profile).click()
+  await refresh
   await page.locator('.stocks.grid').getByText('1,234.56').waitFor()
   assert.equal(requests,inactive+1)
   assert.deepEqual(errors,[])

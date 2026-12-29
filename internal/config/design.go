@@ -48,8 +48,12 @@ type Agenda struct {
 	HideRefresh    bool   `json:"hideRefresh,omitempty"`
 }
 
+var taskID = regexp.MustCompile("^[a-zA-Z0-9_=-]{1,512}$")
+
+func ValidTaskID(id string) bool { return taskID.MatchString(id) }
+
 func (w Widget) validateKind() error {
-	if w.Kind != "stocks" && w.Stocks != nil || w.Kind != "news" && w.Topic != "" || w.Kind != "calendar" && w.Agenda != nil || w.Kind != "system" && w.Monitor != nil {
+	if w.Kind != "tasks" && len(w.TaskLists) > 0 || w.Kind != "stocks" && w.Stocks != nil || w.Kind != "news" && w.Topic != "" || w.Kind != "calendar" && w.Agenda != nil || w.Kind != "system" && w.Monitor != nil {
 		return errors.New("incompatible widget options")
 	}
 	switch w.Kind {
@@ -61,6 +65,12 @@ func (w Widget) validateKind() error {
 		for i, key := range m.Metrics {
 			if !slices.Contains([]string{"cpu", "memory", "gpu", "vram", "down", "up"}, key) || slices.Contains(m.Metrics[:i], key) {
 				return errors.New("invalid system metric")
+			}
+		}
+	case "tasks":
+		for i, id := range w.TaskLists {
+			if !ValidTaskID(id) || slices.Contains(w.TaskLists[:i], id) {
+				return errors.New("invalid task list")
 			}
 		}
 	case "calendar":
@@ -76,7 +86,7 @@ func (w Widget) validateKind() error {
 		if len(w.Filter) > 100 || strings.ContainsAny(w.Filter, "\r\n") {
 			return errors.New("invalid battery filter")
 		}
-	case "mic", "usage", "news", "stocks":
+	case "mic", "usage", "news", "output", "stocks", "prompt":
 	default:
 		return errors.New("unknown widget kind")
 	}

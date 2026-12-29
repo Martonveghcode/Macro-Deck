@@ -7,7 +7,7 @@ $oldCC = $env:CC
 $oldCGO = $env:CGO_ENABLED
 try {
     if ($Backup) { $env:KEYWEFT_BACKUP = (Resolve-Path -LiteralPath $Backup).Path }
-    if (-not (Test-Path -LiteralPath 'outputs\MacroDeck.exe') -or -not (Test-Path -LiteralPath 'web\dist')) {
+    if (-not $env:MACRODECK_TEST_EXE -and (-not (Test-Path -LiteralPath 'outputs\MacroDeck.exe') -or -not (Test-Path -LiteralPath 'web\dist\backgrounds.json'))) {
         & "$PSScriptRoot\build.ps1"
     }
     Build-DeckProbe
@@ -24,7 +24,9 @@ try {
         $options += '-race'
     }
     Invoke-DeckCommand $go ($options + './...')
+    Invoke-DeckCommand 'node.exe' @('tests/release.mjs')
     Invoke-DeckCommand 'node.exe' @('tests/layout.mjs')
+    Invoke-DeckCommand 'node.exe' @('tests/prompts.mjs')
     Invoke-DeckCommand 'node.exe' @('tests/backgrounds.mjs')
 } finally {
     $env:KEYWEFT_BACKUP = $oldBackup

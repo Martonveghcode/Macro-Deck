@@ -58,3 +58,34 @@ func TestBoundedSubscriptions(t *testing.T) {
 		t.Fatal("accepted too many clients")
 	}
 }
+
+func TestMediaDemand(t *testing.T) {
+	s := New(config.Deck{})
+	regular, done := s.Subscribe()
+	defer done()
+	<-regular
+	select {
+	case <-s.MediaDemand():
+		t.Fatal("ordinary dashboard activated media")
+	default:
+	}
+	first, stop := s.SubscribeMedia()
+	ctx := <-s.MediaDemand()
+	s.Media(Media{Open: true})
+	<-first
+	second, leave := s.SubscribeMedia()
+	<-second
+	stop()
+	if ctx.Err() != nil {
+		t.Fatal("another display still needs the monitor")
+	}
+	leave()
+	if ctx.Err() == nil {
+		t.Fatal("monitor left running")
+	}
+	select {
+	case <-regular:
+		t.Fatal("media reached inactive dashboard")
+	default:
+	}
+}

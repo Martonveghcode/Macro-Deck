@@ -1,11 +1,11 @@
 <script lang="ts">
   import type {Widget} from './model'
-  import CalendarConnect from './CalendarConnect.svelte'
+  import GoogleConnect from './GoogleConnect.svelte'
   let {w}:{w:Widget}=$props()
 </script>
+{#if w.kind==='calendar'||w.kind==='tasks'}<GoogleConnect {w}/>{/if}
 {#if w.kind==='calendar'}
   {const a=$derived(w.agenda)}
-  <CalendarConnect/>
   <div class="field-row">
     <label>Time window<select bind:value={a.range}>
       <option value="hour">Next hour</option><option value="two">Next two hours</option>

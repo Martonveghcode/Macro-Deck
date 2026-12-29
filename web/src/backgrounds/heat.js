@@ -206,8 +206,9 @@ const compileShader = (gl, type, source) => {
   if (!shader) return null
   gl.shaderSource(shader, source)
   gl.compileShader(shader)
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-    console.error(gl.getShaderInfoLog(shader))
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader)
+    return null
   }
   return shader
 }
@@ -227,7 +228,6 @@ const createProgram = (gl) => {
   gl.deleteShader(vertex)
   gl.deleteShader(fragment)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    if (!gl.isContextLost()) console.error(gl.getProgramInfoLog(program))
     gl.deleteProgram(program)
     return null
   }

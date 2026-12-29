@@ -16,27 +16,29 @@ export function fitFrame(f:Frame):Frame{
 }
 
 export type Operation='move'|'nw'|'se'|'ne'|'sw'
-export function resizeFrame(f:Frame,op:Operation,dx:number,dy:number):Frame{
+export function resizeFrame(f:Frame,op:Operation,dx:number,dy:number,used?:{width:number,height:number}):Frame{
+  if(op==='move'&&used)return {...f,x:clamp(f.x+dx,0,W-used.width),y:clamp(f.y+dy,used.height-f.height,H-f.height)}
   if(op==='move')return fitFrame({...f,x:f.x+dx,y:f.y+dy})
   const left=op.endsWith('w'),top=op.startsWith('n')
-  const x=left?clamp(f.x+dx,0,f.x+f.width-120):f.x
-  const y=top?clamp(f.y+dy,0,f.y+f.height-40):f.y
-  const width=left?f.width+f.x-x:clamp(f.width+dx,120,W-x)
-  const height=top?f.height+f.y-y:clamp(f.height+dy,40,H-y)
+  const x=left?clamp(f.x+dx,Math.max(0,f.x+f.width-W),f.x+f.width-120):f.x
+  const y=top?clamp(f.y+dy,used?f.y+f.height-H:0,f.y+f.height-40):f.y
+  const width=left?f.width+f.x-x:clamp(f.width+dx,120,used?W:W-x)
+  const height=top?f.height+f.y-y:clamp(f.height+dy,Math.max(40,1-y),Math.min(H,H-y))
   return {x,y,width,height}
 }
 
 export function occupied(t:Tab,except?:string):Frame[]{
   const d=t.display
-  return [...d.tiles.filter((v,i)=>!!t.slots[i]&&!v.hidden),
-    ...items(d).filter(w=>w.id!==except && enabled(d,w) && (d.hideMedia||w.id!==d.mediaFallback)).map(w=>w.frame)]
+  return [...d.tiles.filter((v,i)=>!d.noGrid&&!!t.slots[i]&&!v.hidden),
+    ...items(d).filter(w=>w.id!==except && enabled(d,w) && !replacementFor(d,w.id)).map(w=>w.frame)]
 }
 
 // Try the edges of existing items before stacking in an occupied area.
 export function position(t:Tab,width:number,height:number,except?:string):Frame{
   const blocks=occupied(t,except)
   const xs=new Set([0,...blocks.map(f=>f.x+f.width),W-width])
-  const ys=new Set([0,...blocks.map(f=>f.y+f.height),H-height])
+  // Prefer positions below the floating navigation, but allow all edges.
+  const ys=new Set([70,...blocks.map(f=>f.y+f.height),H-height,0])
   for(const y of ys)for(const x of xs){
     if(x+width>W||y+height>H)continue
     const f={x,y,width,height}
@@ -68,9 +70,10 @@ export function upgradeWidgets(deck:Deck){
 // Keep existing profiles readable. Built-in widgets store their frame and
 // surface in the last two rectangles, independent of the shortcut grid.
 export function items(d:Display):Item[]{
-  return [...(d.widgets||[]),
+  const result:Item[]=[...(d.widgets||[]),
     {kind:'clock',id:'@clock',frame:d.tiles[d.tiles.length-2]},
     {kind:'spotify',id:'@spotify',frame:d.tiles[d.tiles.length-1]}]
+  return result.filter(w=>!(w.kind==='clock'||w.kind==='spotify')||!w.frame.hidden)
 }
 export function enabled(d:Display,w:Item){
   return w.kind==='clock'?!d.hideClock:w.kind==='spotify'?!d.hideMedia:!w.hidden
@@ -81,7 +84,11 @@ export function panel(w:Item):PanelStyle{
 export function floating(w:Item){
   return w.kind!=='clock'&&w.kind!=='spotify'?!!w.transparent:w.frame.surface==='transparent'
 }
+export function tightPanel(w:Item){
+  return floating(w)&&['clock','spotify','stocks','mic','battery','usage'].includes(w.kind)
+}
 export function setFloating(w:Item,on:boolean){
+  if(!on)Object.assign(w.frame,fitFrame(w.frame))
   if(w.kind!=='clock'&&w.kind!=='spotify')w.transparent=on
   else if(on){
     if(w.frame.surface&&w.frame.surface!=='transparent')w.frame.fill=w.frame.surface
@@ -95,21 +102,42 @@ export function radius(w:Item,d:Display){
   const shape='shape' in w.frame?w.frame.shape:''
   return panel(w).radius??(shape==='square'?0:shape==='round'?38:shape==='pill'||shape==='circle'?180:shape?d.radius:12)
 }
-export const labels={clock:'Clock',spotify:'Spotify',news:'News',stocks:'Stocks',system:'System',calendar:'Calendar',mic:'Microphone',volume:'Volume',battery:'Battery',usage:'Codex'}
+export const labels={prompt:'Prompt status',clock:'Clock',spotify:'Spotify',news:'News',output:'Output',stocks:'Stocks',system:'System',calendar:'Calendar',tasks:'Google Tasks',mic:'Microphone',volume:'Volume',battery:'Battery',usage:'Codex'}
 export function title(w:Item,list:Item[]){
   if(w.kind==='clock')return 'Clock'
   if(w.kind==='spotify')return 'Spotify'
   return labels[w.kind]+' '+(list.filter(i=>i.kind===w.kind).findIndex(i=>i.id===w.id)+1)
 }
-export function visible(d:Display,open:boolean,editing?:string){
+export function replacementFor(d:Display,id:string){
+  if(!d.hideMedia&&id===d.mediaFallback)return '@spotify'
+  return d.widgets?.find(w=>w.kind==='usage'&&w.onlyOpen&&!w.hidden&&id===w.fallback)?.id
+}
+export function unlink(d:Display,id:string){
+  if(d.mediaFallback===id)delete d.mediaFallback
+  for(const w of d.widgets||[]){
+    if(w.kind==='usage'&&w.fallback===id)delete w.fallback
+    if(w.kind==='news'&&w.output===id)delete w.output
+  }
+}
+export function removeWidget(d:Display,w:Item){
+  unlink(d,w.id)
+  if(w.kind==='clock'||w.kind==='spotify'){
+    // Reserve the legacy grid record so older profiles and grid tools still work.
+    w.frame.hidden=true
+    if(w.kind==='clock')d.hideClock=true
+    else{d.hideMedia=true;delete d.mediaFallback}
+  }else d.widgets=d.widgets?.filter(item=>item.id!==w.id)
+}
+export function visible(d:Display,open:boolean|undefined,editing?:string,usageOpen=true){
   const fallback=d.hideMedia?undefined:d.mediaFallback
   const showPlayer=editing==='@spotify'||(open&&(!fallback||editing!==fallback))
+  const showFallback=!!fallback&&(editing===fallback||(!showPlayer&&open===false))
   return items(d).filter(w=>{
-    if(w.id===fallback)return !showPlayer&&(w.kind==='clock'||enabled(d,w))
+    if(w.id===fallback)return showFallback&&(w.kind==='clock'||enabled(d,w))
     if(w.kind==='spotify')return !d.hideMedia&&showPlayer
+    const owner=replacementFor(d,w.id)
+    if(owner)return editing===w.id||(!usageOpen&&editing!==owner&&(owner!==fallback||showFallback))
+    if(w.kind==='usage'&&w.onlyOpen&&w.fallback===editing&&editing)return false
     return enabled(d,w)
   })
-}
-export function placement(d:Display,w:Item){
-  return !d.hideMedia&&w.id===d.mediaFallback?d.tiles[d.tiles.length-1]:w.frame
 }

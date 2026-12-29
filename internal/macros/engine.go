@@ -182,6 +182,9 @@ func (e *Engine) execute(ctx context.Context, cancel context.CancelFunc, id stri
 	case err != nil:
 		result.Status = "failed"
 		result.Message = "Action failed"
+		if a.Type == config.Text {
+			result.Message = "Check text field"
+		}
 		slog.Warn("action failed", "id", id, "run", run, "reason", err)
 	}
 	e.report.Result(result)

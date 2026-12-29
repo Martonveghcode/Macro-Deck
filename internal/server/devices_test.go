@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -182,5 +183,65 @@ func TestLocalUsage(t *testing.T) {
 	t.Log("Codex detected", codexOpen(), "quota", limits.Primary != nil, "weekly", limits.Secondary != nil, "recent thread total", latestTokens() > 0)
 	if limits.Primary == nil {
 		t.Fatal("no usage")
+	}
+}
+
+func TestCalendarMergeAndLegacyConnection(t *testing.T) {
+	const link = "https://calendar.google.com/calendar/ical/example/private-123/basic.ics"
+	c := calendarFeed{file: filepath.Join(t.TempDir(), "calendar.dpapi")}
+	raw, err := secret.Protect([]byte(link), calendarPurpose, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(c.file, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sources, err := c.sources()
+	if err != nil || len(sources) != 1 || sources[0].URL != link {
+		t.Fatal("old connection not recognized", err)
+	}
+	sources = append(sources, calendarSource{"tests", "Tests", "#00bb00", strings.Replace(link, "example", "tests", 1)})
+	if err = c.save(sources); err != nil {
+		t.Fatal(err)
+	}
+	change := func(body string) {
+		w := httptest.NewRecorder()
+		c.configure(w, httptest.NewRequest("PUT", "/api/calendar", strings.NewReader(body)))
+		if w.Code != 204 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	change(`{"id":"original","name":"Classes","color":"#f70000"}`)
+	w := httptest.NewRecorder()
+	c.status(w, nil)
+	if strings.Contains(w.Body.String(), "private-") || !strings.Contains(w.Body.String(), "Tests") {
+		t.Fatal("invalid public status")
+	}
+	now := time.Now()
+	cached := func(title string, start time.Time) calendarCache {
+		const stamp = "20060102T150405Z"
+		data := "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:" + title +
+			"\nDTSTART:" + start.UTC().Format(stamp) + "\nDTEND:" + start.Add(time.Hour).UTC().Format(stamp) +
+			"\nEND:VEVENT\nEND:VCALENDAR\n"
+		feed, err := ical.NewDecoder(strings.NewReader(data)).Decode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return calendarCache{feed, now}
+	}
+	c.cache = map[string]calendarCache{
+		"original": cached("Physics", now.Add(time.Hour)),
+		"tests":    cached("Exam", now),
+	}
+	w = httptest.NewRecorder()
+	c.read(w, httptest.NewRequest("GET", "/api/device/calendar", nil))
+	var entries []appointment
+	if json.Unmarshal(w.Body.Bytes(), &entries) != nil || len(entries) != 2 || entries[0].Color != "#00bb00" || entries[1].Calendar != "Classes" || entries[1].Color != "#f70000" {
+		t.Fatal(w.Body.String())
+	}
+	change(`{"id":"tests","disconnect":true}`)
+	sources, err = c.sources()
+	if err != nil || len(sources) != 1 || sources[0].URL != link {
+		t.Fatal("disconnect affected another calendar")
 	}
 }

@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
-	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -71,7 +69,7 @@ func (Runner) Run(ctx context.Context, a config.Action) error {
 	case config.Executable:
 		return launch(a.Value)
 	case config.Text:
-		return typeText(ctx, a.Value)
+		return pasteAtPointer(ctx, a.Value)
 	}
 	return errors.New("unsupported action")
 }
@@ -135,75 +133,4 @@ type input struct {
 	Flags, Time uint32
 	Extra       uintptr
 	_           [8]byte
-}
-
-func keys(text string) []input {
-	units := utf16.Encode([]rune(strings.ReplaceAll(text, "\r\n", "\n")))
-	batch := make([]input, 0, len(units)*2)
-	for _, u := range units {
-		k := input{Kind: 1, Scan: u, Flags: 4}
-		switch u {
-		case '\n', '\r':
-			k = input{Kind: 1, Key: 13}
-		case '\t':
-			k = input{Kind: 1, Key: 9}
-		}
-		batch = append(batch, k)
-		k.Flags |= 2
-		batch = append(batch, k)
-	}
-	return batch
-}
-func modifiers() bool {
-	for _, vk := range []uintptr{16, 17, 18, 91, 92} {
-		state, _, _ := keyState.Call(vk)
-		if state&0x8000 != 0 {
-			return true
-		}
-	}
-	return false
-}
-func typeText(ctx context.Context, value string) error {
-	// A local dashboard tap focuses the browser. Require the user to select
-	// a different target and hold it steady before sending a single batch.
-	origin := windows.GetForegroundWindow()
-	batch := keys(value)
-	var candidate windows.HWND
-	var since time.Time
-	timer := time.NewTicker(40 * time.Millisecond)
-	defer timer.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
-		}
-		fg := windows.GetForegroundWindow()
-		if fg == 0 || fg == origin || modifiers() {
-			candidate = 0
-			continue
-		}
-		if candidate != fg {
-			candidate = fg
-			since = time.Now()
-			continue
-		}
-		if time.Since(since) < 300*time.Millisecond {
-			continue
-		}
-		if !Interactive() || windows.GetForegroundWindow() != fg || modifiers() {
-			return errDesktop
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		n, _, _ := sendInput.Call(uintptr(len(batch)), uintptr(unsafe.Pointer(&batch[0])), unsafe.Sizeof(input{}))
-		if n != uintptr(len(batch)) {
-			if n%2 == 1 {
-				sendInput.Call(1, uintptr(unsafe.Pointer(&batch[n])), unsafe.Sizeof(input{}))
-			}
-			return errors.New("incomplete SendInput delivery, check focus and integrity level")
-		}
-		return nil
-	}
 }

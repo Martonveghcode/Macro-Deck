@@ -18,6 +18,7 @@ type Rect struct {
 	Surface string `json:"surface,omitempty"`
 }
 type Display struct {
+	NoGrid        bool         `json:"noGrid,omitempty"`
 	SwitchAt      []string     `json:"switchAt,omitempty"`
 	HideTime      bool         `json:"hideTime,omitempty"`
 	Chrome        PanelStyle   `json:"chrome,omitempty"`
@@ -156,7 +157,7 @@ func (d Deck) validateOptions() error {
 			if i >= count {
 				minHeight = 40
 			}
-			if !t.PanelStyle.valid() || t.X < 0 || t.Y < 0 || t.Width < 100 || t.Height < minHeight || t.Width > 1294 || t.Height > 692 || t.X > 1294-t.Width || t.Y > 692-t.Height {
+			if !t.PanelStyle.valid() || !validBounds(Frame{t.X, t.Y, t.Width, t.Height}, 100, minHeight, i >= count && t.Surface == "transparent") {
 				return fmt.Errorf("widget %d is outside the dashboard", i+1)
 			}
 			if t.Surface != "" && t.Surface != "transparent" && !color.MatchString(t.Surface) {

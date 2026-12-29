@@ -1,23 +1,20 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"golang.org/x/sys/windows"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"time"
 
 	"macrodeck"
+	"macrodeck/internal/alexa"
 	"macrodeck/internal/config"
 	"macrodeck/internal/home"
 	"macrodeck/internal/macros"
@@ -37,20 +34,25 @@ func run() error {
 	path := flag.String("config", "", "path to trusted local deck JSON")
 	tray := flag.Bool("tray", true, "show system tray menu")
 	open := flag.Bool("open", false, "open paired browser tab")
-	dev := flag.Bool("dev", false, "serve web/dist from disk in dry run")
-	stdio := flag.Bool("stdio", false, "accept stats and stop on standard input")
+	inbox := flag.Bool("inbox", false, "open the local prompt inbox")
 	flag.Parse()
 	root := filepath.Join(os.Getenv("LOCALAPPDATA"), "MacroDeck")
 	custom := *path != ""
-	useTray := *tray && !*stdio && !*dev
-	var event windows.Handle
+	useTray := *tray && !stdio && !dev
+	var event, inboxEvent windows.Handle
 	if useTray && !custom {
-		h, existing, err := instance()
+		h, existing, err := instance(*inbox)
 		if err != nil || existing {
 			return err
 		}
 		event = h
 		defer windows.CloseHandle(h)
+		name, _ := windows.UTF16PtrFromString(inboxEventName)
+		inboxEvent, err = windows.CreateEvent(nil, 0, 0, name)
+		if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			return err
+		}
+		defer windows.CloseHandle(inboxEvent)
 	}
 	if !custom {
 		*path = filepath.Join(root, "deck.local.json")
@@ -68,14 +70,14 @@ func run() error {
 		return err
 	}
 	d.Defaults()
-	if *dev {
+	if dev {
 		d.Live = false
 	}
-	web, err := fs.Sub(assets.Web, "web/dist")
+	web, err := assets.Dashboard()
 	if err != nil {
 		return err
 	}
-	if *dev {
+	if dev {
 		web = os.DirFS("web/dist")
 	}
 	store := state.New(d)
@@ -91,7 +93,7 @@ func run() error {
 	ha.Configure(opt)
 	defer ha.Close()
 	engine.UseHome(ha)
-	editor := server.NewEditor(d, *path, *dev, engine, store, ha)
+	editor := server.NewEditor(d, *path, dev, engine, store, ha)
 	srv, err := server.Listen(d.Port, web, store, engine, editor)
 	if d.Port == config.DefaultPort && errors.Is(err, windows.WSAEADDRINUSE) {
 		slog.Warn("port 8768 is busy, trying loopback port 8769")
@@ -100,9 +102,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if useTray && !custom {
+		cfg, loadErr := alexa.Load(filepath.Join(root, "alexa.local.json"))
+		if loadErr == nil {
+			voice, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() { defer close(done); srv.RunAlexa(voice, cfg) }()
+			defer func() { cancel(); <-done }()
+		} else if !os.IsNotExist(loadErr) {
+			slog.Warn("Alexa disabled", "error", loadErr)
+		}
+	}
 	ha.Enable(d.Home.Enabled)
 	go func() {
-		if err := player.Run(ctx, store.Media); err != nil && ctx.Err() == nil {
+		if err := player.RunOnDemand(ctx, store); err != nil && ctx.Err() == nil {
 			slog.Warn("Windows media unavailable", "error", err)
 		}
 	}()
@@ -112,24 +125,14 @@ func run() error {
 	if d.Live {
 		mode = "LIVE"
 	}
-	fmt.Printf("Macro Deck | %s | Ctrl+C to stop\n%s\n", mode, srv.URL())
-	if *stdio {
-		go func() {
-			in := bufio.NewScanner(os.Stdin)
-			for in.Scan() {
-				switch strings.TrimSpace(in.Text()) {
-				case "stats":
-					rx, tx, n := srv.Stats()
-					fmt.Printf("STATS %d %d %d %d\n", runtime.NumGoroutine(), rx, tx, n)
-				case "stop":
-					stop()
-					return
-				}
-			}
-			stop()
-		}()
+	if !useTray {
+		fmt.Printf("Macro Deck | %s | Ctrl+C to stop\n%s\n", mode, srv.URL())
+		monitorInput(srv, stop)
 	}
-	if *open || *dev {
+	if *inbox {
+		go openPromptInbox(srv.URL())
+	}
+	if *open || dev {
 		go func() {
 			if err := native.Open(srv.URL()); err != nil {
 				slog.Warn("open the console link manually", "error", err)
@@ -147,7 +150,7 @@ func run() error {
 				stop()
 			}
 		}()
-		runTray(ctx, stop, srv.URL(), filepath.Dir(*path), event)
+		runTray(ctx, stop, srv.URL(), filepath.Dir(*path), event, inboxEvent)
 		stop()
 		<-finished
 		err = serveFailure

@@ -6,9 +6,18 @@ $prior = $env:CGO_ENABLED
 try {
     $env:CGO_ENABLED = '0'
     Initialize-DeckWeb
-    New-Item -ItemType Directory -Force -Path 'outputs' | Out-Null
+    $folder = Split-Path -Parent ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination))
+    $effects = Join-Path $folder 'backgrounds'
+    New-Item -ItemType Directory -Force -Path $effects | Out-Null
+    $manifest = Get-Content -Raw -LiteralPath 'web/dist/backgrounds.json' | ConvertFrom-Json
+    foreach ($item in $manifest.PSObject.Properties) {
+        $source = Join-Path 'web/dist' $item.Name
+        $target = Join-Path $effects (Split-Path -Leaf $source)
+        Copy-Item -LiteralPath $source -Destination $target
+        if ((Get-FileHash -LiteralPath $target).Hash -ne $item.Value) { throw "Invalid background file $target" }
+    }
     Invoke-DeckCommand (Find-DeckGo) @('build','-trimpath','-ldflags','-s -w -H=windowsgui','-o',$Destination,'./cmd/macrodeck')
-    Copy-Item -LiteralPath 'THIRD-PARTY-NOTICES.txt' -Destination 'outputs/THIRD-PARTY-NOTICES.txt'
+    Copy-Item -LiteralPath 'THIRD-PARTY-NOTICES.txt' -Destination $folder
     Get-Item -LiteralPath $Destination | Select-Object FullName,Length
 } finally {
     $env:CGO_ENABLED = $prior

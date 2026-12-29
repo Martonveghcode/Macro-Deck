@@ -1,0 +1,151 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "macro inbox",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "PromptIntent",
+          "slots": [
+            {
+              "name": "instruction",
+              "type": "AMAZON.SearchQuery",
+              "samples": [
+                "{instruction}"
+              ]
+            }
+          ],
+          "samples": [
+            "send {instruction}",
+            "to {instruction}",
+            "please {instruction}",
+            "prompt {instruction}",
+            "send a prompt",
+            "listen"
+          ]
+        },
+        {"name":"ForwardWriteIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["write {instruction}"]},
+        {"name":"ForwardOpenIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["open {instruction}"]},
+        {"name":"ForwardFindIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["find {instruction}"]},
+        {"name":"ForwardSearchIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["search {instruction}"]},
+        {"name":"ForwardShowIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["show {instruction}"]},
+        {"name":"ForwardCreateIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["create {instruction}"]},
+        {"name":"ForwardMakeIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["make {instruction}"]},
+        {"name":"ForwardBuildIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["build {instruction}"]},
+        {"name":"ForwardStartIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["start {instruction}"]},
+        {"name":"ForwardRunIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["run {instruction}"]},
+        {"name":"ForwardLaunchIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["launch {instruction}"]},
+        {"name":"ForwardCheckIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["check {instruction}"]},
+        {"name":"ForwardCloseIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["close {instruction}"]},
+        {"name":"ForwardPlayIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["play {instruction}"]},
+        {"name":"ForwardPauseIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["pause {instruction}"]},
+        {"name":"ForwardSetIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["set {instruction}"]},
+        {"name":"ForwardTurnIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["turn {instruction}"]},
+        {"name":"ForwardSwitchIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["switch {instruction}"]},
+        {"name":"ForwardChangeIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["change {instruction}"]},
+        {"name":"ForwardIncreaseIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["increase {instruction}"]},
+        {"name":"ForwardDecreaseIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["decrease {instruction}"]},
+        {"name":"ForwardMuteIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["mute {instruction}"]},
+        {"name":"ForwardUnmuteIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["unmute {instruction}"]},
+        {"name":"ForwardMoveIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["move {instruction}"]},
+        {"name":"ForwardCopyIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["copy {instruction}"]},
+        {"name":"ForwardPasteIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["paste {instruction}"]},
+        {"name":"ForwardSaveIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["save {instruction}"]},
+        {"name":"ForwardAddIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["add {instruction}"]},
+        {"name":"ForwardRemoveIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["remove {instruction}"]},
+        {"name":"ForwardDeleteIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["delete {instruction}"]},
+        {"name":"ForwardReadIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["read {instruction}"]},
+        {"name":"ForwardListIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["list {instruction}"]},
+        {"name":"ForwardRemindIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["remind {instruction}"]},
+        {"name":"ForwardRememberIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["remember {instruction}"]},
+        {"name":"ForwardNoteIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["note {instruction}"]},
+        {"name":"ForwardRecordIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["record {instruction}"]},
+        {"name":"ForwardDraftIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["draft {instruction}"]},
+        {"name":"ForwardTypeIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["type {instruction}"]},
+        {"name":"ForwardTellIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["tell {instruction}"]},
+        {"name":"ForwardGiveIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["give {instruction}"]},
+        {"name":"ForwardExplainIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["explain {instruction}"]},
+        {"name":"ForwardSummarizeIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["summarize {instruction}"]},
+        {"name":"ForwardTranslateIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["translate {instruction}"]},
+        {"name":"ForwardAnswerIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["answer {instruction}"]},
+        {"name":"ForwardCalculateIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["calculate {instruction}"]},
+        {"name":"ForwardLookIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["look {instruction}"]},
+        {"name":"ForwardGetIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["get {instruction}"]},
+        {"name":"ForwardGenerateIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["generate {instruction}"]},
+        {"name":"ForwardPlanIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["plan {instruction}"]},
+        {"name":"ForwardScheduleIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["schedule {instruction}"]},
+        {"name":"ForwardUpdateIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["update {instruction}"]},
+        {"name":"ForwardDownloadIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["download {instruction}"]},
+        {"name":"ForwardInstallIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["install {instruction}"]},
+        {"name":"ForwardFixIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["fix {instruction}"]},
+        {"name":"ForwardEditIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["edit {instruction}"]},
+        {"name":"ForwardRenameIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["rename {instruction}"]},
+        {"name":"ForwardGoIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["go {instruction}"]},
+        {"name":"ForwardTakeIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["take {instruction}"]},
+        {"name":"ForwardPrintIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["print {instruction}"]},
+        {"name":"ForwardWhatIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["what {instruction}"]},
+        {"name":"ForwardWhoIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["who {instruction}"]},
+        {"name":"ForwardWhyIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["why {instruction}"]},
+        {"name":"ForwardWhenIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["when {instruction}"]},
+        {"name":"ForwardWhereIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["where {instruction}"]},
+        {"name":"ForwardHowIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["how {instruction}"]},
+        {"name":"ForwardCanIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["can {instruction}"]},
+        {"name":"ForwardIsIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["is {instruction}"]},
+        {"name":"ForwardAreIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["are {instruction}"]},
+        {"name":"ForwardDoIntent","slots":[{"name":"instruction","type":"AMAZON.SearchQuery"}],"samples":["do {instruction}"]}
+      ],
+      "types": []
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "PromptIntent",
+          "confirmationRequired": false,
+          "slots": [
+            {
+              "name": "instruction",
+              "type": "AMAZON.SearchQuery",
+              "elicitationRequired": true,
+              "confirmationRequired": false,
+              "prompts": {
+                "elicitation": "Elicit.Instruction"
+              }
+            }
+          ],
+          "prompts": {}
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    },
+    "prompts": [
+      {
+        "id": "Elicit.Instruction",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "What should I send to your computer?"
+          }
+        ]
+      }
+    ]
+  }
+}
