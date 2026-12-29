@@ -105,8 +105,8 @@ func TestInteractionModel(t *testing.T) {
 			t.Errorf("cannot restore opening word for %q with samples %v", intent.Name, intent.Samples)
 		}
 	}
-	if !seen["PromptIntent"] || !seen["ForwardWriteIntent"] {
-		t.Error("missing the general prompt or direct writing intent")
+	if !seen["PromptIntent"] || !seen["ForwardWriteIntent"] || !seen["ForwardOpenIntent"] {
+		t.Error("missing the general prompt, writing or opening intent")
 	}
 }
 
@@ -208,6 +208,15 @@ func TestSignedRequest(t *testing.T) {
 	send(directRequest, false, 200)
 	if len(texts) != 2 || texts[1] != "write hello from the kitchen" {
 		t.Fatal(texts)
+	}
+	// "Ask macro inbox to open ..." supplies the first verb via the intent.
+	// Keep the second verb in the slot and confirm without eliciting another turn.
+	openRequest := strings.NewReplacer("PromptIntent", "ForwardOpenIntent", `"id"`, `"id3"`,
+		"hello from the kitchen", "my browser and open YouTube in it").Replace(body)
+	out = send(openRequest, false, 200)
+	if len(texts) != 3 || texts[2] != "open my browser and open YouTube in it" ||
+		!strings.Contains(out, "Sent to your computer.") || !strings.Contains(out, `"shouldEndSession":true`) || strings.Contains(out, "Dialog.ElicitSlot") {
+		t.Fatal(texts, out)
 	}
 }
 

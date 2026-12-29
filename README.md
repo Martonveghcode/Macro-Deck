@@ -27,7 +27,7 @@ The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 
 
 ## Alexa prompt inbox
 
-Choose **Prompt inbox** from the tray menu. Local apps can send text immediately. For voice input, [configure your Alexa skill and relay](alexa/README.md) and wait for **Alexa ready**. A new tunnel can take a few minutes to connect. Try “Alexa, ask macro inbox to send hello from the kitchen.” For free-form input say “Alexa, open macro inbox”, wait for the question, then say your instruction. The skill acknowledges delivery with “Sent to your computer.” The text never runs as an action.
+Choose **Prompt inbox** from the tray menu. Local apps can send text immediately. For voice input, [configure your Alexa skill and relay](alexa/README.md) and wait for **Alexa ready**. A new tunnel can take a few minutes to connect. Say “Alexa, ask macro inbox to open my browser and open YouTube in it” in one sentence. For free-form text, use “Alexa, ask macro inbox to send [your prompt].” The skill acknowledges delivery with “Sent to your computer.” Macro Deck only receives the text.
 
 Add **Settings → Widgets → Add Prompt status** on any tab, place it and save. Tap the widget to open the inbox. This widget displays the newest prompt and the status reported for that prompt. A received prompt stays **Received** until a local client updates it.
 

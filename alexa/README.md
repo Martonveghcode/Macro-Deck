@@ -6,8 +6,8 @@ Macro Deck accepts plain text from the configured English (US and UK) Alexa skil
 
 1. Choose **Prompt inbox** from the tray. Local prompts work immediately. Voice input requires your own Alexa skill and relay as described below.
 2. Wait for **Alexa ready**. The first connection after sign-in can take a little time.
-3. Say “Alexa, ask macro inbox to send hello from the kitchen.” Expect “Sent to your computer.” The text will be “hello from the kitchen”.
-4. For a sentence with an arbitrary opening, say “Alexa, open macro inbox.” Wait for “What should I send to your computer?” and say the sentence.
+3. Say the entire request in one sentence, for example “Alexa, ask macro inbox to open my browser and open YouTube in it.” Expect “Sent to your computer.” The inbox receives “open my browser and open YouTube in it.”
+4. For any other opening, use “Alexa, ask macro inbox to send [your prompt]” in one sentence. For example, “Alexa, ask macro inbox to send blue skies over the mountains” delivers “blue skies over the mountains.” If you prefer a follow-up question, say “Alexa, open macro inbox” by itself.
 5. For the compact widget, choose **Settings → Widgets → Add Prompt status** and save. Tap the widget to open history. It reflects the latest prompt.
 
 Alexa transcribes speech. The PC gets a slot value, so punctuation, capitalization, and numbers can change. [AMAZON.SearchQuery](https://developer.amazon.com/en-US/docs/alexa/custom-skills/slot-type-reference.html#amazonsearchquery) needs a carrier phrase for one-turn intent samples. “Send” introduces free text. For common openings like “write a list” or “open my notes”, the corresponding Forward intent restores the first word. If Alexa asks again, give the whole instruction after its question.
