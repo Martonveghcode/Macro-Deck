@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte'
-  import {CalendarDays} from '@lucide/svelte'
+  import {CalendarDays,ChevronLeft,ChevronRight} from '@lucide/svelte'
   import {api} from './api'
   import {part,spacing} from './design'
   import type {Widget} from './model'
@@ -8,31 +8,48 @@
   let {w}:{w:Extract<Widget,{kind:'calendar'}>}=$props()
   type Appointment={title:string,location?:string,start:string,end:string,allDay:boolean}
   const labels={hour:'Next hour',two:'Next two hours',today:'Today',week:'This week',seven:'Next seven days'}
-  let entries=$state.raw<Appointment[]>([]),now=$state(new Date()),notice=$state('Loading calendar…')
+  let now=$state(new Date()),weekOffset=$state(0)
+  let result=$state.raw<{path:string,entries:Appointment[],notice:string}>()
   const a=$derived(w.agenda)
+  const navigation=$derived(a.weekNavigation&&(a.range==='seven'||a.range==='week'))
+  const browsing=$derived(navigation&&weekOffset!==0)
+  const day=(offset:number)=>new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset)
+  const offset=$derived((a.range==='week'?-(now.getDay()+6)%7:0)+(browsing?weekOffset*7:0))
+  const path=$derived(browsing
+    ? 'device/calendar?'+new URLSearchParams({from:day(offset).toISOString(),to:day(offset+7).toISOString()})
+    : 'device/calendar')
+  const notice=$derived(result?.path===path?result.notice:'Loading calendar…')
+  const dates=new Intl.DateTimeFormat([],{month:'short',day:'numeric',year:'numeric'})
+  const title=$derived(browsing?dates.formatRange(day(offset),day(offset+6)):labels[a.range])
   onMount(()=>{
+    const minute=setInterval(()=>now=new Date(),60000)
+    return ()=>clearInterval(minute)
+  })
+  $effect(()=>{if(!navigation)weekOffset=0})
+  $effect(()=>{
+    const requestPath=path
     const channel=new BroadcastChannel('macrodeck-calendar')
     let controller:AbortController
     async function read(){
       controller?.abort()
       const request=controller=new AbortController()
       try{
-        const data=await api<Appointment[]>('device/calendar','GET',undefined,{},request.signal)
-        if(!request.signal.aborted){entries=data;notice=''}
-      }catch(e){if(!request.signal.aborted){entries=[];notice=(e as Error).message}}
+        const entries=await api<Appointment[]>(requestPath,'GET',undefined,{},request.signal)
+        if(!request.signal.aborted)result={path:requestPath,entries,notice:''}
+      }catch(e){
+        if(!request.signal.aborted)result={path:requestPath,entries:[],notice:(e as Error).message}
+      }
     }
     void read()
     channel.onmessage=read
-    const refresh=setInterval(()=>{now=new Date();if(!document.hidden)void read()},60000)
-    return ()=>{clearInterval(refresh);controller.abort();channel.close()}
+    const refresh=setInterval(()=>{if(!document.hidden)void read()},60000)
+    return ()=>{clearInterval(refresh);controller?.abort();channel.close()}
   })
-  const day=(offset:number)=>new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset)
   const days=$derived.by(()=>{
     const hours=a.range==='hour'?1:a.range==='two'?2:0
-    const offset=a.range==='week'?-(now.getDay()+6)%7:0
     const start=hours?now:day(offset)
     const end=hours?new Date(+now+hours*3600000):day(offset+(a.range==='today'?1:7))
-    const events=entries.map(e=>({...e,start:new Date(e.start),end:new Date(e.end)}))
+    const events=(result?.path===path?result.entries:[]).map(e=>({...e,start:new Date(e.start),end:new Date(e.end)}))
       .filter(e=>e.end>start&&e.start<end).slice(0,a.max)
     const groups=[]
     for(let i=offset;day(i)<end;i++)groups.push({date:day(i),events:events.filter(e=>e.end>day(i)&&e.start<day(i+1))})
@@ -41,7 +58,16 @@
   const time=(v:Date)=>v.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
 </script>
 <section class={['panel','agenda',a.layout]} style={spacing(w)}>
-  <header><span style={part(w,'icon')}><Glyph value={w.parts?.icon}><CalendarDays/></Glyph></span><b style={part(w,'title')}>{labels[a.range]}</b></header>
+  <header>
+    <span style={part(w,'icon')}><Glyph value={w.parts?.icon}><CalendarDays/></Glyph></span>
+    <b style={part(w,'title')} aria-live={navigation?'polite':undefined}>{title}</b>
+    {#if navigation}
+      <div class="week-nav">
+        <button type="button" aria-label="Previous week" title="Previous week" onclick={()=>weekOffset--}><ChevronLeft/></button>
+        <button type="button" aria-label="Next week" title="Next week" onclick={()=>weekOffset++}><ChevronRight/></button>
+      </div>
+    {/if}
+  </header>
   {#if notice}<small>{notice}</small>{:else}
     <div class="days" style:--days={days.length}>
       {#each days as group}
@@ -65,6 +91,9 @@
 <style>
   .agenda{padding:.8em;font-size:.88em;overflow:auto!important;scrollbar-width:thin;gap:.65em;justify-content:start}
   header{display:flex;align-items:center;gap:.42em}
+  .week-nav{display:flex;flex:none;gap:.22em;margin-inline-start:auto}
+  .week-nav button{width:2em;height:2em;border-radius:.32em;background:var(--control);color:var(--text)}
+  .week-nav button:hover{background:var(--hover);color:var(--highlight)}
   header span,.today,time{color:var(--highlight)}
   .days,.day,article{display:grid;align-content:start;gap:.42em;min-width:0}
   .days{gap:inherit}

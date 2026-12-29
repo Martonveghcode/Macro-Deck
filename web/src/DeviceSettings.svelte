@@ -14,6 +14,9 @@
     <label>Agenda layout<select bind:value={a.layout}><option value="list">Agenda</option><option value="columns">Day columns</option><option value="strip">Vertical strip</option></select></label>
     <label>Event limit<input type="number" min="1" max="100" bind:value={a.max}/></label>
   </div>
+  {#if a.range==='seven'||a.range==='week'}
+    <label class="switcher">Show week navigation<input type="checkbox" bind:checked={a.weekNavigation}/></label>
+  {/if}
 {:else if w.kind==='system'}
   {const m=$derived(w.monitor)}
   <div class="row metrics">

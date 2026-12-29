@@ -41,9 +41,10 @@ type Monitor struct {
 	Absolute bool     `json:"absolute,omitempty"`
 }
 type Agenda struct {
-	Range  string `json:"range"`
-	Layout string `json:"layout"`
-	Max    int    `json:"max"`
+	Range          string `json:"range"`
+	Layout         string `json:"layout"`
+	Max            int    `json:"max"`
+	WeekNavigation bool   `json:"weekNavigation,omitempty"`
 }
 
 func (w Widget) validateKind() error {

@@ -29,7 +29,7 @@ type appointment struct {
 type calendarFeed struct {
 	mu      sync.Mutex
 	file    string
-	events  []appointment
+	feed    *ical.Calendar
 	updated time.Time
 }
 
@@ -61,7 +61,7 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Could not disconnect", 500)
 			return
 		}
-		c.events = nil
+		c.feed = nil
 		c.updated = time.Time{}
 	} else {
 		link := strings.TrimSpace(body.URL)
@@ -69,7 +69,7 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Use the Google Calendar iCal address ending in basic.ics", 400)
 			return
 		}
-		events, err := fetchCalendar(r.Context(), link)
+		feed, err := fetchCalendar(r.Context(), link)
 		if err != nil {
 			http.Error(w, "Could not read that Google calendar. Check the iCal address.", 400)
 			return
@@ -79,13 +79,32 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Could not save this connection.", 500)
 			return
 		}
-		c.events = events
+		c.feed = feed
 		c.updated = time.Now()
 	}
 	w.WriteHeader(204)
 }
 
+func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err error) {
+	query := r.URL.Query()
+	if !query.Has("from") && !query.Has("to") {
+		return now.AddDate(0, 0, -8), now.AddDate(0, 0, 9), nil
+	}
+	from, startErr := time.Parse(time.RFC3339, query.Get("from"))
+	to, endErr := time.Parse(time.RFC3339, query.Get("to"))
+	// Allow a seven-day window that crosses a daylight saving transition.
+	if startErr != nil || endErr != nil || !to.After(from) || to.Sub(from) > 8*24*time.Hour {
+		return time.Time{}, time.Time{}, errors.New("Invalid calendar date range.")
+	}
+	return from, to, nil
+}
+
 func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
+	from, to, err := calendarWindow(r, time.Now())
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.updated) > 5*time.Minute {
@@ -100,17 +119,17 @@ func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Reconnect Google Calendar.", 409)
 			return
 		}
-		events, err := fetchCalendar(r.Context(), string(raw))
+		feed, err := fetchCalendar(r.Context(), string(raw))
 		if err != nil {
 			http.Error(w, "Calendar unavailable. Retrying shortly.", 502)
 			return
 		}
-		c.events = events
+		c.feed = feed
 		c.updated = time.Now()
 	}
-	reply(w, 200, c.events)
+	reply(w, 200, calendarAppointments(c.feed, from, to))
 }
-func fetchCalendar(ctx context.Context, link string) ([]appointment, error) {
+func fetchCalendar(ctx context.Context, link string) (*ical.Calendar, error) {
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
 	if err != nil {
@@ -126,15 +145,10 @@ func fetchCalendar(ctx context.Context, link string) ([]appointment, error) {
 	if resp.StatusCode != 200 || err != nil || len(data) > maxFeed {
 		return nil, errors.New("invalid calendar response")
 	}
-	return appointments(data, time.Now())
+	return ical.NewDecoder(bytes.NewReader(data)).Decode()
 }
 
-func appointments(data []byte, now time.Time) ([]appointment, error) {
-	cal, err := ical.NewDecoder(bytes.NewReader(data)).Decode()
-	if err != nil {
-		return nil, err
-	}
-	from, to := now.AddDate(0, 0, -8), now.AddDate(0, 0, 9)
+func calendarAppointments(cal *ical.Calendar, from, to time.Time) []appointment {
 	events := cal.Events()
 	type instance struct {
 		uid string
@@ -185,12 +199,12 @@ func appointments(data []byte, now time.Time) ([]appointment, error) {
 		}
 		for _, at := range times {
 			until := at.Add(duration)
-			if at.After(to) || !until.After(from) || event.Props.Get("RECURRENCE-ID") == nil && overrides[instance{uid, at.Unix()}] {
+			if !at.Before(to) || !until.After(from) || event.Props.Get("RECURRENCE-ID") == nil && overrides[instance{uid, at.Unix()}] {
 				continue
 			}
 			items = append(items, appointment{title, location, at, until, allDay})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Start.Before(items[j].Start) })
-	return items, nil
+	return items
 }

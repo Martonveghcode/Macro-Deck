@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	ical "github.com/emersion/go-ical"
 	"macrodeck/internal/config"
 	"net/http/httptest"
 	"os"
@@ -36,9 +38,23 @@ SUMMARY:Holiday
 END:VEVENT
 END:VCALENDAR
 `)
-	items, err := appointments(data, time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC))
-	if err != nil || len(items) != 4 || items[1].Title != "Moved" || !items[3].AllDay {
-		t.Fatal(err, items)
+	feed, err := ical.NewDecoder(bytes.NewReader(data)).Decode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)
+	items := calendarAppointments(feed, from.AddDate(0, 0, -8), from.AddDate(0, 0, 9))
+	if len(items) != 4 || items[1].Title != "Moved" || !items[3].AllDay {
+		t.Fatal(items)
+	}
+	request := httptest.NewRequest("GET", "/api/device/calendar?from=2026-10-06T00:00:00Z&to=2026-10-08T00:00:00Z", nil)
+	start, end, err := calendarWindow(request, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	items = calendarAppointments(feed, start, end)
+	if len(items) != 2 || items[0].Title != "Moved" || items[1].Title != "Meeting" {
+		t.Fatal(items)
 	}
 }
 func TestAudioGuard(t *testing.T) {
