@@ -10,6 +10,14 @@
   type CalendarEvent=Omit<Appointment,'start'|'end'>&{start:Date,end:Date}
   type Placement={event:CalendarEvent,start:number,end:number,column:number}
 
+  function isFullDay({allDay,start,end}:CalendarEvent){
+    if(allDay)return true
+    // Some holiday calendars send local clock times instead of date-only events.
+    if(start.getHours()!==0||start.getMinutes()!==0||start.getSeconds()!==0||start.getMilliseconds()!==0)return false
+    if(end.getHours()===23&&end.getMinutes()===59)return true
+    return end>start&&end.getHours()===0&&end.getMinutes()===0&&end.getSeconds()===0&&end.getMilliseconds()===0
+  }
+
   function splitEvents(events:CalendarEvent[],start:Date,end:Date){
     const timed=events
       .map(event=>({event,start:Math.max(+event.start,+start),end:Math.min(+event.end,+end)}))
@@ -108,8 +116,12 @@
     const end=hours?new Date(+now+hours*3600000):day(offset+(a.range==='today'?1:7))
     const events=(result?.path===path?result.entries:[]).map(e=>({...e,start:new Date(e.start),end:new Date(e.end)}))
       .filter(e=>e.end>start&&e.start<end).slice(0,a.max)
-    const allDay=events.filter(e=>e.allDay)
-    const timed=events.filter(e=>!e.allDay)
+    const allDay:CalendarEvent[]=[]
+    const timed:CalendarEvent[]=[]
+    for(const event of events){
+      if(isFullDay(event))allDay.push(event)
+      else timed.push(event)
+    }
     const groups:{date:Date,events:CalendarEvent[],slots:ReturnType<typeof splitEvents>}[]=[]
     for(let i=offset;day(i)<end;i++){
       const date=day(i),next=day(i+1)

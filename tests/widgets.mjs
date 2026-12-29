@@ -31,6 +31,17 @@ export async function testWidgets(ctx,link,path){
   for(let i=0;i<5;i++){
     otherWeeks.push({title:'All day '+i+'x'.repeat(150),allDay:true,start:firstDay,end:thirdDay})
   }
+  const holidays=['Holiday — Día de la Constitución (trasladado)','Holiday — Inmaculada Concepción']
+  for(const [index,title] of holidays.entries()){
+    const start=new Date(thirdDay)
+    start.setDate(start.getDate()+index)
+    const end=new Date(start)
+    end.setHours(23,59,0,0)
+    otherWeeks.push({title,start,end,allDay:false})
+    const reading=new Date(start)
+    reading.setHours(20,45,0,0)
+    otherWeeks.push({title:'Reading',start:reading,end:new Date(+reading+1800000),allDay:false})
+  }
   for (const [title,start,length] of [
     ['Overlap one',15,15],['Overlap two',30,15],
     ['Short event one',60,15],['Short event two',75,15],
@@ -195,7 +206,17 @@ export async function testWidgets(ctx,link,path){
   await nextWeek.click()
   await page.getByText('Next week event').waitFor()
   const bars=page.locator('.agenda .bar')
-  assert.equal(await bars.count(),5)
+  assert.equal(await bars.count(),7)
+  const timedDays=page.locator('.agenda .days')
+  for(const [index,title] of holidays.entries()){
+    const holiday=bars.filter({hasText:title})
+    assert.equal(await holiday.count(),1)
+    assert.equal(await timedDays.getByText(title).count(),0)
+    const reading=timedDays.locator('.day').nth(index+2).locator('article')
+    assert.equal(await reading.count(),1)
+    assert.equal(await reading.locator('strong').innerText(),'Reading')
+    assert(await reading.evaluate(el=>el.offsetWidth===el.parentElement.clientWidth))
+  }
   for(const width of [800,1340]){
     await page.setViewportSize({width,height:width===800?480:800})
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
