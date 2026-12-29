@@ -231,6 +231,15 @@ export async function testWidgets(ctx,link,path){
         Math.abs(bar.right-columns[1].getBoundingClientRect().right)<2
     })
     assert(fits,'all-day strip or timed columns overflow at '+width)
+    const popupTitle=page.getByRole('dialog',{name:'All-day event'})
+    for(const bar of [bars.first(),bars.filter({hasText:holidays[1]})]){
+      await bar.tap()
+      await popupTitle.waitFor()
+      assert.equal(await popupTitle.locator('strong').textContent(),await bar.locator('strong').textContent())
+      assert(await popupTitle.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=innerHeight))
+      await popupTitle.getByRole('button',{name:'Close'}).tap()
+      await popupTitle.waitFor({state:'hidden'})
+    }
   }
   const card=name=>page.locator('.agenda article').filter({hasText:name}).boundingBox()
   const [mainEvent,overlapOne,overlapTwo,shortOne,shortTwo]=await Promise.all(

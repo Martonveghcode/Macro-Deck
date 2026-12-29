@@ -49,6 +49,8 @@
     })
   }
   const labels={hour:'Next hour',two:'Next two hours',today:'Today',week:'This week',seven:'Next seven days'}
+  const titlePopupId=$props.id()
+  let fullTitle=$state('')
   let now=$state(new Date()),weekOffset=$state(0)
   let refreshing=$state(false),refreshError=$state('')
   let refreshCalendar=$state<()=>void>()
@@ -174,12 +176,17 @@
     {#if schedule.bars.length}
       <div class="all-day" role="group" aria-label="All-day events">
         {#each schedule.bars as {event,column,start,end}}
-          <div class="bar" style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined}
+          <button type="button" class="bar" popovertarget={titlePopupId} onclick={()=>fullTitle=event.title}
+            style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined}
             title={[event.title,event.location].filter(Boolean).join(' · ')}>
             {#if a.layout!=='columns'}{dates.formatRange(start,end)} · {/if}
             <strong style={part(w,'name')}>{event.title}</strong>
-          </div>
+          </button>
         {/each}
+      </div>
+      <div id={titlePopupId} popover="auto" role="dialog" aria-label="All-day event" class="event-title">
+        <strong>{fullTitle}</strong>
+        <button type="button" popovertarget={titlePopupId} popovertargetaction="hide">Close</button>
       </div>
     {/if}
     <div class="days">
@@ -225,7 +232,11 @@
   .columns :is(.headings,.all-day,.days){grid-template-columns:repeat(var(--days),minmax(0,1fr))}
   .headings{flex:none;font-size:.84em}
   .all-day{flex:none;max-height:min(3.5em,24%);row-gap:.2em;grid-auto-flow:row dense;grid-auto-rows:max-content}
-  .bar{background:var(--calendar,var(--highlight));color:var(--ink,var(--inset));padding:.15em .42em;border-radius:.32em;font-size:.8em;line-height:1.35}
+  .event-title{position:fixed;inset:0;margin:auto;width:min(26rem,92vw);max-height:88dvh;overflow:auto;padding:1em;border:1px solid var(--line);border-radius:.7em;background:var(--panel);color:var(--text);font-size:clamp(16px,1em,22px);box-shadow:0 .5em 2em #0005}
+  .event-title::backdrop{background:#0006}
+  .event-title strong{display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;user-select:text}
+  .event-title button{display:flex;margin:.75em 0 0 auto;min-height:44px;padding:0 1em;border-radius:.4em;background:var(--control)}
+  .bar{display:block;text-align:start;background:var(--calendar,var(--highlight));color:var(--ink,var(--inset));padding:.15em .42em;border-radius:.32em;font-size:.8em;line-height:1.35}
   .days{min-height:0;row-gap:inherit}
   .day{grid-template-columns:minmax(0,1fr)}
   @container (max-width:480px){
