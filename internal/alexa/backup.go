@@ -99,7 +99,7 @@ func backup(parent context.Context, handler http.Handler, serve func(context.Con
 
 // Only one transport may register at a time. Follow free hostname rotations
 // and hand the relay back to the primary as soon as its DNS is ready.
-func (cfg Settings) standby(ctx context.Context, primary string, receiver http.Handler, status func(string)) bool {
+func (cfg Settings) standby(ctx context.Context, tryPrimary func(context.Context) bool, receiver http.Handler, status func(string)) bool {
 	status("connecting")
 	recovered := false
 	err := backup(ctx, receiver, func(ctx context.Context, urls <-chan string) {
@@ -117,7 +117,7 @@ func (cfg Settings) standby(ctx context.Context, primary string, receiver http.H
 				if current == "" {
 					return
 				}
-				if primary != "" && reachable(ctx, primary) && cfg.register(ctx, primary) {
+				if tryPrimary(ctx) {
 					recovered = true
 					return
 				}

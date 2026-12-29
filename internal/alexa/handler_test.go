@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -21,6 +23,41 @@ import (
 	"testing"
 	"time"
 )
+
+func TestCompactDelivery(t *testing.T) {
+	const key = "test registration"
+	received := []string{}
+	h := receiver("unit-test", key, func(text string) { received = append(received, text) })
+	check := func(target http.Handler, skill string, stamp time.Time, secret string, want int) {
+		t.Helper()
+		body := fmt.Sprintf(`{"skill":%q,"id":"example","at":%q,"intent":"ForwardWriteIntent","text":"my list"}`, skill, stamp.UTC().Format(time.RFC3339))
+		digest := sha256.Sum256([]byte(secret))
+		mac := hmac.New(sha256.New, digest[:])
+		io.WriteString(mac, "MacroDeck Alexa delivery v1\n"+body)
+		r := httptest.NewRequest("POST", "/delivery", strings.NewReader(body))
+		r.Header.Set("X-MacroDeck-Signature", hex.EncodeToString(mac.Sum(nil)))
+		w := httptest.NewRecorder()
+		target.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("got %d, want %d", w.Code, want)
+		}
+	}
+	now := time.Now()
+	check(New("unit-test", nil), "unit-test", now, key, 404)
+	check(h, "other", now, key, 400)
+	check(h, "unit-test", now.Add(-time.Hour), key, 400)
+	check(h, "unit-test", now.Add(time.Hour), key, 400)
+	check(h, "unit-test", now, "wrong", 400)
+	if len(received) != 0 {
+		t.Fatal("invalid packet reached inbox")
+	}
+	for range 2 {
+		check(h, "unit-test", now, key, 204)
+	}
+	if len(received) != 1 || received[0] != "write my list" {
+		t.Fatal(received)
+	}
+}
 
 // Keep the checked-in console model and the receiver's carrier-word
 // restoration in sync when adding more direct one-shot utterances.

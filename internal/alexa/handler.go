@@ -4,6 +4,9 @@ package alexa
 
 import (
 	"compress/gzip"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -42,14 +45,67 @@ type handler struct {
 }
 
 func New(skillID string, receive func(string)) http.Handler {
+	return receiver(skillID, "", receive)
+}
+
+func receiver(skillID, key string, receive func(string)) http.Handler {
 	h := &handler{skillID: skillID, receive: receive, seen: make(map[string]time.Time)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /alexa", h.handle)
+	if key != "" {
+		digest := sha256.Sum256([]byte(key))
+		mux.HandleFunc("POST /delivery", func(w http.ResponseWriter, r *http.Request) {
+			h.compact(w, r, digest[:])
+		})
+	}
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(204)
 	})
 	return mux
+}
+
+// On a slow tunnel, the relay verifies the complete Amazon signature and
+// authenticates a compact receipt. Share validation and replay protection
+// with the ordinary path, including during a change of tunnel.
+func (h *handler) compact(w http.ResponseWriter, r *http.Request, digest []byte) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	tag, tagErr := hex.DecodeString(r.Header.Get("X-MacroDeck-Signature"))
+	mac := hmac.New(sha256.New, digest)
+	io.WriteString(mac, "MacroDeck Alexa delivery v1\n")
+	mac.Write(raw)
+	var msg struct {
+		Skill, ID, Intent, Text string
+		At                      time.Time
+	}
+	if err != nil || tagErr != nil || !hmac.Equal(tag, mac.Sum(nil)) || json.Unmarshal(raw, &msg) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	var e envelope
+	e.Context.System.Application.ApplicationID = msg.Skill
+	e.Request.RequestID, e.Request.Timestamp = msg.ID, msg.At
+	text := instruction(msg.Intent, msg.Text)
+	if !e.valid(time.Now(), h.skillID) || text == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	h.deliver(e, text)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func instruction(intent, value string) string {
+	text := strings.TrimSpace(value)
+	if text == "" || text == "?" || len(text) > 8192 {
+		return ""
+	}
+	if word := direct.FindStringSubmatch(intent); word != nil {
+		return strings.ToLower(word[1]) + " " + text
+	}
+	if intent == "PromptIntent" {
+		return text
+	}
+	return ""
 }
 
 // Limit both wire and expanded sizes. Verify exactly the bytes Alexa signed,
@@ -81,19 +137,11 @@ func (h *handler) handle(w http.ResponseWriter, r *http.Request) {
 	case "LaunchRequest":
 		speech = ask(result)
 	case "IntentRequest":
-		word := direct.FindStringSubmatch(req.Intent.Name)
+		text := instruction(req.Intent.Name, req.Intent.Slots["instruction"].Value)
 		switch {
-		case req.Intent.Name == "PromptIntent" || word != nil:
-			text := strings.TrimSpace(req.Intent.Slots["instruction"].Value)
-			if text == "" || text == "?" || len(text) > 8192 {
-				speech = ask(result)
-			} else {
-				if word != nil {
-					text = strings.ToLower(word[1]) + " " + text
-				}
-				h.deliver(e, text)
-				speech = "Sent to your computer."
-			}
+		case text != "":
+			h.deliver(e, text)
+			speech = "Sent to your computer."
 		case req.Intent.Name == "AMAZON.StopIntent", req.Intent.Name == "AMAZON.CancelIntent", req.Intent.Name == "AMAZON.NavigateHomeIntent":
 			speech = "Okay."
 		default:

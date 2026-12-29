@@ -4,6 +4,7 @@ import { lookup } from 'node:dns'
 import { isIPv4 } from 'node:net'
 import { gzipSync } from 'node:zlib'
 import { getStore } from '@netlify/blobs'
+import { backupResponse } from '../backup.mjs'
 
 export const config = { path: '/alexa' }
 const tunnel = /^https:\/\/[a-z0-9-]{8,63}\.(?:trycloudflare\.com|(?:app\.)?lhr\.life)$/
@@ -27,11 +28,11 @@ function resolveTunnel(host, options, done) {
   })
 }
 
-function forward(url, body, headers) {
+function forward(url, body, headers, timeout = 6700) {
   return new Promise((resolve, reject) => {
     const req = request(url, {
       family:4, lookup:resolveTunnel, method:body ? 'POST' : 'GET', headers,
-      signal:AbortSignal.timeout(6700)
+      signal:AbortSignal.timeout(timeout)
     }, res => {
       const chunks = []
       res.on('data', chunk => chunks.push(chunk))
@@ -43,8 +44,8 @@ function forward(url, body, headers) {
   })
 }
 
-// Only the short-lived tunnel address goes into Blobs. The PC validates the
-// signature on the original bytes and acknowledges the request after delivery.
+// Blobs contains registration metadata only. Older receivers don't advertise
+// compact delivery, so keep sending them the original signed request.
 export default async function voice(req) {
   const store = getStore({name: 'voice', consistency: 'strong'})
   if (req.method === 'PUT') {
@@ -54,11 +55,13 @@ export default async function voice(req) {
       return empty(403)
     const url = await req.text()
     if (!tunnel.test(url)) return empty(400)
+    const skill = req.headers.get('x-macrodeck-compact-skill')
+    if (skill && !/^amzn1\.ask\.skill\.[a-f0-9-]{36}$/i.test(skill)) return empty(400)
     // Only register a live origin serving the isolated Alexa receiver.
     try {
       const probe = await forward(url + '/ready')
       if (probe.status !== 204) return empty(502)
-      await store.setJSON('pc', {url, expires: Date.now() + 3600000})
+      await store.setJSON('pc', {url, skill, expires: Date.now() + 3600000})
       return empty(204)
     } catch { return empty(503) }
   }
@@ -72,6 +75,8 @@ export default async function voice(req) {
   if (!pc || !tunnel.test(pc.url) || pc.expires <= Date.now()) return empty(503)
   try {
     const headers = {'content-type':'application/json', 'signature-256':signature, signaturecertchainurl:cert}
+    if (pc.skill && pc.url.endsWith('.lhr.life'))
+      return await backupResponse(body, headers, pc, forward, process.env.REGISTRATION_SHA256)
     // The free backup is bandwidth limited. Keep Amazon's exact signed
     // bytes while reducing the size of the repeated context and session.
     const compress = pc.url.endsWith('.lhr.life') && body.length > 512

@@ -1,1 +1,1 @@
-{"name":"macrodeck-voice-relay","private":true,"type":"module","dependencies":{"@netlify/blobs":"^11.1.15"}}
+{"name":"macrodeck-voice-relay","private":true,"type":"module","dependencies":{"@netlify/blobs":"^11.1.15","ask-sdk-core":"^2.14.0","ask-sdk-express-adapter":"^2.14.0"}}

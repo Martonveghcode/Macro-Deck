@@ -50,6 +50,9 @@ func (cfg Settings) register(ctx context.Context, url string) bool {
 		return false
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.Key)
+	if cfg.Backup && strings.HasSuffix(url, ".lhr.life") {
+		req.Header.Set("X-MacroDeck-Compact-Skill", cfg.SkillID)
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return false
@@ -86,36 +89,44 @@ func (cfg Settings) Run(ctx context.Context, receive func(string), status func(s
 		status("offline")
 		return
 	}
-	srv := &http.Server{Handler: New(cfg.SkillID, receive), ReadTimeout: 4 * time.Second, WriteTimeout: 6 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32768}
+	key := ""
+	if cfg.Backup {
+		key = cfg.Key
+	}
+	srv := &http.Server{Handler: receiver(cfg.SkillID, key, receive), ReadTimeout: 4 * time.Second, WriteTimeout: 6 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32768}
 	defer srv.Close()
 	go srv.Serve(ln)
-	for ctx.Err() == nil {
-		cfg.tunnel(ctx, binary, "http://"+ln.Addr().String(), srv.Handler, status)
-		if cfg.Backup && ctx.Err() == nil {
-			cfg.standby(ctx, "", srv.Handler, status)
-		}
-		status("offline")
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(15 * time.Second):
-			status("connecting")
-		}
+	cfg.tunnel(ctx, binary, "http://"+ln.Addr().String(), srv.Handler, status)
+}
+
+// Keep the backup independent of the cloudflared process. An assigned name
+// can remain unresolvable even when cloudflared reports a healthy connection.
+type quickTunnel struct {
+	url    string
+	done   <-chan struct{}
+	cancel context.CancelFunc
+}
+
+func (q quickTunnel) stop() {
+	if q.cancel != nil {
+		q.cancel()
+		<-q.done
 	}
 }
 
-func (cfg Settings) tunnel(parent context.Context, binary, origin string, receiver http.Handler, status func(string)) {
+func startQuick(parent context.Context, binary, origin string) quickTunnel {
 	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "tunnel", "--no-autoupdate", "--url", origin)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	output, err := cmd.StderrPipe()
 	if err != nil {
-		return
+		cancel()
+		return quickTunnel{}
 	}
 	if cmd.Start() != nil {
 		output.Close()
-		return
+		cancel()
+		return quickTunnel{}
 	}
 	urls := make(chan string, 1)
 	done := make(chan struct{})
@@ -133,60 +144,74 @@ func (cfg Settings) tunnel(parent context.Context, binary, origin string, receiv
 		cancel()
 		cmd.Wait()
 	}()
-	defer func() { cancel(); <-done }()
-	var url string
 	select {
 	case <-ctx.Done():
-		return
 	case <-time.After(45 * time.Second):
-		return
-	case url = <-urls:
+	case url := <-urls:
+		return quickTunnel{url, done, cancel}
 	}
-	// A new quick-tunnel hostname can initially return NXDOMAIN. Give the
-	// record time to propagate before querying the relay's DNS resolver.
+	cancel()
+	<-done
+	return quickTunnel{}
+}
+
+func (cfg Settings) tunnel(ctx context.Context, binary, origin string, receiver http.Handler, status func(string)) {
+	primary := startQuick(ctx, binary, origin)
+	defer func() { primary.stop() }()
 	select {
 	case <-ctx.Done():
 		return
+	case <-primary.done:
 	case <-time.After(10 * time.Second):
 	}
-	// Renew the one-hour registration while the tunnel is healthy. Retry
-	// initial DNS propagation and recover from a dropped connection or sleep.
-	var renew time.Time
-	failures := 0
+	var renew, failedSince time.Time
+	// All registrations are serialized here and in standby. Rotate an
+	// unusable primary after ten minutes without dropping a working backup.
+	tryPrimary := func(check context.Context) bool {
+		if primary.url != "" && reachable(check, primary.url) && cfg.register(check, primary.url) {
+			renew = time.Now().Add(25 * time.Minute)
+			failedSince = time.Time{}
+			return true
+		}
+		if failedSince.IsZero() {
+			failedSince = time.Now()
+		}
+		if check.Err() == nil && (primary.url == "" || time.Since(failedSince) >= 10*time.Minute) {
+			primary.stop()
+			primary = startQuick(ctx, binary, origin)
+			failedSince = time.Now()
+		}
+		return false
+	}
+	ready := tryPrimary(ctx)
 	for ctx.Err() == nil {
-		delay := time.Minute
-		ok := false
-		if time.Now().After(renew) {
-			ok = cfg.register(ctx, url)
-			if ok {
-				renew = time.Now().Add(25 * time.Minute)
-			}
-		} else {
-			ok = reachable(ctx, url)
+		if !ready && cfg.Backup {
+			ready = cfg.standby(ctx, tryPrimary, receiver, status)
 		}
-		if !ok && cfg.Backup && ctx.Err() == nil {
-			ok = cfg.standby(ctx, url, receiver, status)
-			if ok {
-				renew = time.Now().Add(25 * time.Minute)
-			}
-		}
-		if ok {
-			failures = 0
-			status("ready")
-		} else {
-			failures++
-			if failures >= 12 {
+		if !ready {
+			status("offline")
+			select {
+			case <-ctx.Done():
 				return
+			case <-time.After(15 * time.Second):
 			}
-			if failures >= 3 || !renew.IsZero() {
-				status("offline")
-			}
-			delay = time.Duration(min(failures*4, 20)) * time.Second
+			ready = tryPrimary(ctx)
+			continue
 		}
+		status("ready")
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(delay):
+		case <-primary.done:
+			primary.stop()
+			primary = quickTunnel{}
+			ready = false
+		case <-time.After(time.Minute):
+			if time.Now().After(renew) {
+				ready = tryPrimary(ctx)
+			} else {
+				ready = reachable(ctx, primary.url)
+			}
 		}
 	}
 }
