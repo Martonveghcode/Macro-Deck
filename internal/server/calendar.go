@@ -85,9 +85,15 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+func calendarDay(now time.Time) time.Time {
+	year, month, day := now.In(time.Local).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.Local)
+}
+
 func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err error) {
 	if r.URL.RawQuery == "" {
-		return now.AddDate(0, 0, -8), now.AddDate(0, 0, 9), nil
+		day := calendarDay(now)
+		return day.AddDate(0, 0, -8), day.AddDate(0, 0, 9), nil
 	}
 	query, parseErr := url.ParseQuery(r.URL.RawQuery)
 	if parseErr != nil || len(query) != 2 || len(query["from"]) != 1 || len(query["to"]) != 1 {
@@ -103,14 +109,15 @@ func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err err
 }
 
 func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
-	from, to, err := calendarWindow(r, time.Now())
+	now := time.Now()
+	from, to, err := calendarWindow(r, now)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if time.Since(c.updated) > 5*time.Minute {
+	if c.feed == nil || !calendarDay(c.updated).Equal(calendarDay(now)) {
 		data, err := os.ReadFile(c.file)
 		if err != nil {
 			http.Error(w, "Connect Google Calendar in Widgets.", 409)

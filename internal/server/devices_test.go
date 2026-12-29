@@ -59,6 +59,24 @@ END:VCALENDAR
 		t.Fatal(items)
 	}
 }
+func TestCalendarDefaultWindowReusesLocalDay(t *testing.T) {
+	request := httptest.NewRequest("GET", "/api/device/calendar", nil)
+	morning := time.Date(2026, 11, 1, 0, 1, 0, 0, time.Local)
+	evening := time.Date(2026, 11, 1, 23, 59, 0, 0, time.Local)
+	from, to, err := calendarWindow(request, morning)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameFrom, sameTo, err := calendarWindow(request, evening)
+	if err != nil || !sameFrom.Equal(from) || !sameTo.Equal(to) {
+		t.Fatal("calendar window changed within one day", sameFrom, sameTo, err)
+	}
+	nextFrom, nextTo, err := calendarWindow(request, evening.AddDate(0, 0, 1))
+	if err != nil || !nextFrom.Equal(from.AddDate(0, 0, 1)) || !nextTo.Equal(to.AddDate(0, 0, 1)) {
+		t.Fatal("calendar window did not move to the next day", nextFrom, nextTo, err)
+	}
+}
+
 func TestCalendarWeekRouting(t *testing.T) {
 	s := &Server{host: "127.0.0.1:8768", key: "test-key"}
 	e := &Editor{}
