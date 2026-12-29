@@ -90,6 +90,15 @@ func calendarDay(now time.Time) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, time.Local)
 }
 
+func calendarCachePeriod(now time.Time) time.Time {
+	day := calendarDay(now)
+	evening := time.Date(day.Year(), day.Month(), day.Day(), 17, 0, 0, 0, time.Local)
+	if now.Before(evening) {
+		return day
+	}
+	return evening
+}
+
 func calendarWindow(r *http.Request, now time.Time) (from, to time.Time, err error) {
 	if r.URL.RawQuery == "" {
 		day := calendarDay(now)
@@ -117,7 +126,7 @@ func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.feed == nil || !calendarDay(c.updated).Equal(calendarDay(now)) {
+	if c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
 		data, err := os.ReadFile(c.file)
 		if err != nil {
 			http.Error(w, "Connect Google Calendar in Widgets.", 409)

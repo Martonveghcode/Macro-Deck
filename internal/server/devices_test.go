@@ -77,6 +77,23 @@ func TestCalendarDefaultWindowReusesLocalDay(t *testing.T) {
 	}
 }
 
+func TestCalendarCacheRefreshAtFive(t *testing.T) {
+	midnight := time.Date(2026, 11, 1, 0, 0, 0, 0, time.Local)
+	evening := time.Date(2026, 11, 1, 17, 0, 0, 0, time.Local)
+	if before := calendarCachePeriod(evening.Add(-time.Second)); !before.Equal(midnight) {
+		t.Fatal("morning cache expired before 5 PM", before)
+	}
+	for _, now := range []time.Time{evening, evening.Add(time.Hour).UTC()} {
+		if period := calendarCachePeriod(now); !period.Equal(evening) {
+			t.Fatal("evening cache did not begin at 5 PM local time", period)
+		}
+	}
+	tomorrow := midnight.AddDate(0, 0, 1)
+	if period := calendarCachePeriod(tomorrow); !period.Equal(tomorrow) {
+		t.Fatal("evening cache did not expire at midnight", period)
+	}
+}
+
 func TestCalendarWeekRouting(t *testing.T) {
 	s := &Server{host: "127.0.0.1:8768", key: "test-key"}
 	e := &Editor{}
