@@ -45,6 +45,19 @@ func (c *calendarFeed) status(w http.ResponseWriter, r *http.Request) {
 
 const calendarPurpose = "MacroDeck Google Calendar"
 
+func savedCalendarURL(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	raw, err := secret.Protect(data, calendarPurpose, false)
+	defer clear(raw)
+	if err != nil || !googleFeed(string(raw)) {
+		return "", errors.New("invalid calendar connection")
+	}
+	return string(raw), nil
+}
+
 func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		URL        string
@@ -56,6 +69,7 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(20 * time.Second))
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	oldURL, _ := savedCalendarURL(c.file)
 	if body.Disconnect {
 		if err := os.Remove(c.file); err != nil && !os.IsNotExist(err) {
 			http.Error(w, "Could not disconnect", 500)
@@ -63,6 +77,9 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 		}
 		c.feed = nil
 		c.updated = time.Time{}
+		if oldURL != "" {
+			_ = os.Remove(icalCachePath(c.file, oldURL))
+		}
 	} else {
 		link := strings.TrimSpace(body.URL)
 		if !googleFeed(link) {
@@ -79,8 +96,12 @@ func (c *calendarFeed) configure(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Could not save this connection.", 500)
 			return
 		}
-		c.feed = feed
+		c.feed = feed.calendar
 		c.updated = time.Now()
+		if oldURL != "" && oldURL != link {
+			_ = os.Remove(icalCachePath(c.file, oldURL))
+		}
+		saveICalFeed(c.file, link, feed.data, c.updated)
 	}
 	w.WriteHeader(204)
 }
@@ -129,28 +150,38 @@ func (c *calendarFeed) read(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if force || c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
-		data, err := os.ReadFile(c.file)
-		if err != nil {
+		link, err := savedCalendarURL(c.file)
+		if os.IsNotExist(err) {
 			http.Error(w, "Connect Google Calendar in Widgets.", 409)
 			return
 		}
-		raw, err := secret.Protect(data, calendarPurpose, false)
-		defer clear(raw)
-		if err != nil || !googleFeed(string(raw)) {
+		if err != nil {
 			http.Error(w, "Reconnect Google Calendar.", 409)
 			return
 		}
-		feed, err := fetchCalendar(r.Context(), string(raw))
-		if err != nil {
-			http.Error(w, "Calendar unavailable. Retrying shortly.", 502)
-			return
+		if c.feed == nil {
+			c.feed, c.updated = loadICalFeed(c.file, link)
 		}
-		c.feed = feed
-		c.updated = time.Now()
+		if force || c.feed == nil || !calendarCachePeriod(c.updated).Equal(calendarCachePeriod(now)) {
+			feed, err := fetchCalendar(r.Context(), link)
+			if err != nil {
+				http.Error(w, "Calendar unavailable. Retrying shortly.", 502)
+				return
+			}
+			c.feed = feed.calendar
+			c.updated = time.Now()
+			saveICalFeed(c.file, link, feed.data, c.updated)
+		}
 	}
 	reply(w, 200, calendarAppointments(c.feed, from, to))
 }
-func fetchCalendar(ctx context.Context, link string) (*ical.Calendar, error) {
+
+type downloadedCalendar struct {
+	calendar *ical.Calendar
+	data     []byte
+}
+
+func fetchCalendar(ctx context.Context, link string) (*downloadedCalendar, error) {
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
 	if err != nil {
@@ -166,7 +197,11 @@ func fetchCalendar(ctx context.Context, link string) (*ical.Calendar, error) {
 	if resp.StatusCode != 200 || err != nil || len(data) > maxFeed {
 		return nil, errors.New("invalid calendar response")
 	}
-	return ical.NewDecoder(bytes.NewReader(data)).Decode()
+	calendar, err := ical.NewDecoder(bytes.NewReader(data)).Decode()
+	if err != nil {
+		return nil, err
+	}
+	return &downloadedCalendar{calendar, data}, nil
 }
 
 func calendarAppointments(cal *ical.Calendar, from, to time.Time) []appointment {

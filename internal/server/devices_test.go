@@ -3,8 +3,10 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	ical "github.com/emersion/go-ical"
 	"macrodeck/internal/config"
+	"macrodeck/internal/secret"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -57,6 +59,28 @@ END:VCALENDAR
 	items = calendarAppointments(feed, start, end)
 	if len(items) != 2 || items[0].Title != "Moved" || items[1].Title != "Meeting" {
 		t.Fatal(items)
+	}
+
+	const link = "https://calendar.google.com/calendar/ical/example/private-cache-test/basic.ics"
+	path := filepath.Join(t.TempDir(), "calendar.dpapi")
+	protected, err := secret.Protect([]byte(link), calendarPurpose, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, protected, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The feed cache can hold data larger than the credential storage limit.
+	extra := bytes.Repeat([]byte("X-TEST:abcdefghijklmnopqrstuvwxyz\n"), 1200)
+	largeFeed := bytes.Replace(data, []byte("BEGIN:VEVENT"), append(extra, []byte("BEGIN:VEVENT")...), 1)
+	saveICalFeed(path, link, largeFeed, time.Now())
+	reopened := calendarFeed{file: path}
+	response := httptest.NewRecorder()
+	reopened.read(response, request)
+	var restored []appointment
+	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &restored) != nil ||
+		len(restored) != 2 || restored[0].Title != "Moved" || restored[1].Title != "Meeting" {
+		t.Fatal("calendar did not restore its saved feed", response.Code, response.Body.String())
 	}
 }
 func TestCalendarDefaultWindowReusesLocalDay(t *testing.T) {

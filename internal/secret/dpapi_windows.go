@@ -12,6 +12,23 @@ func Protect(data []byte, host string, encrypt bool) ([]byte, error) {
 	if len(data) == 0 || len(data) > 32768 || host == "" {
 		return nil, errors.New("invalid credential")
 	}
+	return protect(data, host, encrypt)
+}
+
+const CacheLimit = 32 << 20
+
+func ProtectCache(data []byte, purpose string, encrypt bool) ([]byte, error) {
+	limit := CacheLimit
+	if !encrypt {
+		limit += 65536 // DPAPI adds metadata to the encrypted file.
+	}
+	if len(data) == 0 || len(data) > limit || purpose == "" {
+		return nil, errors.New("invalid cache")
+	}
+	return protect(data, purpose, encrypt)
+}
+
+func protect(data []byte, host string, encrypt bool) ([]byte, error) {
 	blob := func(b []byte) *windows.DataBlob { return &windows.DataBlob{Size: uint32(len(b)), Data: &b[0]} }
 	var out windows.DataBlob
 	var err error
