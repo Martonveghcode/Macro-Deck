@@ -6,7 +6,7 @@
   import type {Widget} from './model'
   import Glyph from './Glyph.svelte'
   let {w}:{w:Extract<Widget,{kind:'calendar'}>}=$props()
-  type Appointment={title:string,location?:string,start:string,end:string,allDay:boolean}
+  type Appointment={calendar?:string,title:string,location?:string,start:string,end:string,allDay:boolean}
   type CalendarEvent=Omit<Appointment,'start'|'end'>&{start:Date,end:Date}
   type Placement={event:CalendarEvent,start:number,end:number,column:number}
 
@@ -49,8 +49,8 @@
     })
   }
   const labels={hour:'Next hour',two:'Next two hours',today:'Today',week:'This week',seven:'Next seven days'}
-  const titlePopupId=$props.id()
-  let fullTitle=$state('')
+  const detailsId=$props.id()
+  let selectedEvent=$state.raw<CalendarEvent>()
   let now=$state(new Date()),weekOffset=$state(0)
   let refreshing=$state(false),refreshError=$state('')
   let refreshCalendar=$state<()=>void>()
@@ -140,13 +140,24 @@
   const days=$derived(schedule.days)
   const dayLabel=(date:Date)=>date.toLocaleDateString([],{weekday:'short',day:'numeric'})
   const time=(v:Date)=>v.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+  const eventDates=new Intl.DateTimeFormat([],{weekday:'short',month:'short',day:'numeric',year:'numeric'})
+  function eventWhen(event:CalendarEvent){
+    const {start,end}=event
+    if(isFullDay(event)){
+      // Date-only events end at midnight following their last visible day.
+      return eventDates.formatRange(start,new Date(+end-1))+' · All day'
+    }
+    const finish=start.toDateString()===end.toDateString()?time(end):eventDates.format(end)+' · '+time(end)
+    return eventDates.format(start)+' · '+time(start)+' – '+finish
+  }
 </script>
 {#snippet card(e:CalendarEvent,column?:number,row?:string)}
-  <article style={part(w,'event')} style:grid-column={column} style:grid-row={row}>
+  <button type="button" class="timed-event" popovertarget={detailsId} onclick={()=>selectedEvent=e}
+    style={part(w,'event')} style:grid-column={column} style:grid-row={row}>
     <time style={part(w,'time')}>{time(e.start)+' – '+time(e.end)}</time>
     <strong style={part(w,'name')}>{e.title}</strong>
     {#if e.location}<small style={part(w,'location')}>{e.location}</small>{/if}
-  </article>
+  </button>
 {/snippet}
 <section class={['panel','agenda',a.layout]} style={spacing(w)} style:--days={days.length}>
   <header>
@@ -176,7 +187,7 @@
     {#if schedule.bars.length}
       <div class="all-day" role="group" aria-label="All-day events">
         {#each schedule.bars as {event,column,start,end}}
-          <button type="button" class="bar" popovertarget={titlePopupId} onclick={()=>fullTitle=event.title}
+          <button type="button" class="bar" popovertarget={detailsId} onclick={()=>selectedEvent=event}
             style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined}
             title={[event.title,event.location].filter(Boolean).join(' · ')}>
             {#if a.layout!=='columns'}{dates.formatRange(start,end)} · {/if}
@@ -184,11 +195,17 @@
           </button>
         {/each}
       </div>
-      <div id={titlePopupId} popover="auto" role="dialog" aria-label="All-day event" class="event-title">
-        <strong>{fullTitle}</strong>
-        <button type="button" popovertarget={titlePopupId} popovertargetaction="hide">Close</button>
-      </div>
     {/if}
+    <div id={detailsId} popover="auto" role="dialog" aria-label="Event details" class="event-details"
+      onbeforetoggle={event=>{if(event.newState==='closed')selectedEvent=undefined}}>
+      {#if selectedEvent}
+        <strong>{selectedEvent.title}</strong>
+        <p>{eventWhen(selectedEvent)}</p>
+        {#if selectedEvent.location}<p><b>Location</b> {selectedEvent.location}</p>{/if}
+        {#if selectedEvent.calendar}<p><b>Calendar</b> {selectedEvent.calendar}</p>{/if}
+      {/if}
+      <button type="button" popovertarget={detailsId} popovertargetaction="hide">Close</button>
+    </div>
     <div class="days">
       {#each days as group}
         {#if a.layout==='columns'||group.events.length}
@@ -227,27 +244,29 @@
   .calendar-controls button:disabled{opacity:.5}
   .calendar-controls button:hover:not(:disabled){background:var(--hover);color:var(--highlight)}
   header span,.today,time{color:var(--highlight)}
-  .days,.day,article{display:grid;align-content:start;gap:.42em;min-width:0}
+  .days,.day,.timed-event{display:grid;align-content:start;gap:.42em;min-width:0}
   .headings,.all-day,.days{display:grid;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-gutter:stable;column-gap:min(8px,1cqw)}
   .columns :is(.headings,.all-day,.days){grid-template-columns:repeat(var(--days),minmax(0,1fr))}
   .headings{flex:none;font-size:.84em}
   .all-day{flex:none;max-height:min(3.5em,24%);row-gap:.2em;grid-auto-flow:row dense;grid-auto-rows:max-content}
-  .event-title{position:fixed;inset:0;margin:auto;width:min(26rem,92vw);max-height:88dvh;overflow:auto;padding:1em;border:1px solid var(--line);border-radius:.7em;background:var(--panel);color:var(--text);font-size:clamp(16px,1em,22px);box-shadow:0 .5em 2em #0005}
-  .event-title::backdrop{background:#0006}
-  .event-title strong{display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;user-select:text}
-  .event-title button{display:flex;margin:.75em 0 0 auto;min-height:44px;padding:0 1em;border-radius:.4em;background:var(--control)}
+  .event-details{position:fixed;inset:0;margin:auto;width:min(26rem,92vw);max-height:88dvh;overflow:auto;padding:1em;border:1px solid var(--line);border-radius:.7em;background:var(--panel);color:var(--text);font-size:clamp(16px,1em,22px);box-shadow:0 .5em 2em #0005}
+  .event-details::backdrop{background:#0006}
+  .event-details strong{display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;user-select:text}
+  .event-details p{margin:.5em 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;user-select:text;font-size:.92em}
+  .event-details p b{color:var(--secondary);margin-inline-end:.3em}
+  .event-details button{display:flex;margin:.75em 0 0 auto;min-height:44px;padding:0 1em;border-radius:.4em;background:var(--control)}
   .bar{display:block;text-align:start;background:var(--calendar,var(--highlight));color:var(--ink,var(--inset));padding:.15em .42em;border-radius:.32em;font-size:.8em;line-height:1.35}
   .days{min-height:0;row-gap:inherit}
   .day{grid-template-columns:minmax(0,1fr)}
   @container (max-width:480px){
     .columns .days,.headings{font-size:.8em}
-    .columns article{padding:.25em}
+    .columns .timed-event{padding:.25em}
   }
   .time-slot{display:grid;grid-template-columns:repeat(var(--lanes),minmax(0,1fr));gap:.22em;min-width:0;overflow-x:auto;scrollbar-width:thin}
   .day>b,small,time{font-size:.84em}
-  article{background:#ffffff0b;border-left:.18em solid var(--highlight);padding:.5em;gap:.2em;border-radius:.32em;overflow-wrap:anywhere}
-  .list article{grid-template-columns:minmax(0,30%) minmax(0,1fr)}
+  .timed-event{align-items:start;justify-content:stretch;text-align:start;background:#ffffff0b;border-left:.18em solid var(--highlight);padding:.5em;gap:.2em;border-radius:.32em;overflow-wrap:anywhere}
+  .list .timed-event{grid-template-columns:minmax(0,30%) minmax(0,1fr)}
   .list small{grid-column:2}
-  .strip article{background:none;border-left:0;border-bottom:1px solid #ffffff20;padding-left:0}
+  .strip .timed-event{background:none;border-left:0;border-bottom:1px solid #ffffff20;padding-left:0}
   small{color:var(--secondary)}
 </style>

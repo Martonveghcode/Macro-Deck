@@ -14,7 +14,7 @@ export async function testWidgets(ctx,link,path){
     mic:{muted:true},volume:{volume:35},
     battery:[{name:'Mouse',level:80,connected:true},{name:'Gamepad',level:15,connected:false}],
     system:{cpu:23,memory:67,gpu:53,vram:22,down:134000,up:4096},
-    calendar:[{title:'Project meeting',start:new Date(now).toISOString(),end:new Date(now+7200000).toISOString(),location:'Conference room'}],
+    calendar:[{title:'Project meeting',calendar:'School',start:new Date(now).toISOString(),end:new Date(now+7200000).toISOString(),location:'Conference room'}],
     usage:{open:true,tokens:123,limits:{primary:{usedPercent:22,windowDurationMins:300,resetsAt:now/1000+1200},secondary:{usedPercent:54,windowDurationMins:10080,resetsAt:now/1000+36000}}}
   }
   await page.route('**/api/device/*',r=>r.fulfill({json:values[r.request().url().split('/').pop()]}))
@@ -203,6 +203,16 @@ export async function testWidgets(ctx,link,path){
   await page.locator('.agenda').waitFor()
   await page.locator('.widget-frame .grab').waitFor({state:'hidden'})
   await page.getByText('Project meeting').first().waitFor()
+  const details=page.getByRole('dialog',{name:'Event details'})
+  const meeting=page.locator('.agenda .timed-event').first()
+  await meeting.tap()
+  await details.waitFor()
+  assert.equal(await details.locator('strong').innerText(),'Project meeting')
+  assert.match(await details.innerText(),/Conference room/)
+  assert.match(await details.innerText(),/School/)
+  assert((await details.locator('p').first().innerText()).includes((await meeting.locator('time').innerText()).split(' – ')[0]))
+  await page.keyboard.press('Escape')
+  await details.waitFor({state:'hidden'})
   await nextWeek.click()
   await page.getByText('Next week event').waitFor()
   const bars=page.locator('.agenda .bar')
@@ -212,7 +222,7 @@ export async function testWidgets(ctx,link,path){
     const holiday=bars.filter({hasText:title})
     assert.equal(await holiday.count(),1)
     assert.equal(await timedDays.getByText(title).count(),0)
-    const reading=timedDays.locator('.day').nth(index+2).locator('article')
+    const reading=timedDays.locator('.day').nth(index+2).locator('.timed-event')
     assert.equal(await reading.count(),1)
     assert.equal(await reading.locator('strong').innerText(),'Reading')
     assert(await reading.evaluate(el=>el.offsetWidth===el.parentElement.clientWidth))
@@ -231,17 +241,23 @@ export async function testWidgets(ctx,link,path){
         Math.abs(bar.right-columns[1].getBoundingClientRect().right)<2
     })
     assert(fits,'all-day strip or timed columns overflow at '+width)
-    const popupTitle=page.getByRole('dialog',{name:'All-day event'})
+    const popupTitle=page.getByRole('dialog',{name:'Event details'})
     for(const bar of [bars.first(),bars.filter({hasText:holidays[1]})]){
       await bar.tap()
       await popupTitle.waitFor()
+      assert.match(await popupTitle.innerText(),/All day/)
       assert.equal(await popupTitle.locator('strong').textContent(),await bar.locator('strong').textContent())
       assert(await popupTitle.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=innerHeight))
       await popupTitle.getByRole('button',{name:'Close'}).tap()
       await popupTitle.waitFor({state:'hidden'})
     }
   }
-  const card=name=>page.locator('.agenda article').filter({hasText:name}).boundingBox()
+  const card=name=>page.locator('.agenda .timed-event').filter({hasText:name}).boundingBox()
+  await page.locator('.timed-event').filter({hasText:'Overlap two'}).tap()
+  await details.waitFor()
+  assert.equal(await details.locator('strong').innerText(),'Overlap two')
+  assert.equal(await details.locator('p').count(),1)
+  await details.getByRole('button',{name:'Close'}).tap()
   const [mainEvent,overlapOne,overlapTwo,shortOne,shortTwo]=await Promise.all(
     ['Next week event','Overlap one','Overlap two','Short event one','Short event two'].map(card))
   assert(mainEvent.x+mainEvent.width<=overlapOne.x)
