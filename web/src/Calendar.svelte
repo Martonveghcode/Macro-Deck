@@ -65,7 +65,7 @@
   const path=$derived(browsing
     ? 'device/calendar?'+new URLSearchParams({from:day(offset).toISOString(),to:day(offset+7).toISOString()})
     : 'device/calendar')
-  const notice=$derived(result?.path===path?result.notice:'Loading calendarâ€¦')
+  const notice=$derived(result?.path===path?result.notice:'Loading calendar…')
   const dates=new Intl.DateTimeFormat([],{month:'short',day:'numeric',year:'numeric'})
   const title=$derived(browsing?dates.formatRange(day(offset),day(offset+6)):labels[a.range])
   onMount(()=>{
@@ -147,16 +147,16 @@
     const {start,end}=event
     if(isFullDay(event)){
       // Date-only events end at midnight following their last visible day.
-      return eventDates.formatRange(start,new Date(+end-1))+' Â· All day'
+      return eventDates.formatRange(start,new Date(+end-1))+' · All day'
     }
-    const finish=start.toDateString()===end.toDateString()?time(end):eventDates.format(end)+' Â· '+time(end)
-    return eventDates.format(start)+' Â· '+time(start)+' â€“ '+finish
+    const finish=start.toDateString()===end.toDateString()?time(end):eventDates.format(end)+' · '+time(end)
+    return eventDates.format(start)+' · '+time(start)+' – '+finish
   }
 </script>
 {#snippet card(e:CalendarEvent,column?:number,row?:string)}
   <button type="button" class="timed-event" popovertarget={detailsId} onclick={()=>selectedEvent=e}
     style={part(w,'event')} style:grid-column={column} style:grid-row={row}>
-    <time style={part(w,'time')}>{time(e.start)+' â€“ '+time(e.end)}</time>
+    <time style={part(w,'time')}>{time(e.start)+' – '+time(e.end)}</time>
     <strong style={part(w,'name')}>{e.title}</strong>
     {#if e.location}<small style={part(w,'location')}>{e.location}</small>{/if}
   </button>
@@ -191,8 +191,8 @@
         {#each schedule.bars as {event,column,start,end}}
           <button type="button" class="bar" popovertarget={detailsId} onclick={()=>selectedEvent=event}
             style={part(w,'event')} style:grid-column={a.layout==='columns'?column:undefined}
-            title={[event.title,event.location].filter(Boolean).join(' Â· ')}>
-            {#if a.layout!=='columns'}{dates.formatRange(start,end)} Â· {/if}
+            title={[event.title,event.location].filter(Boolean).join(' · ')}>
+            {#if a.layout!=='columns'}{dates.formatRange(start,end)} · {/if}
             <strong style={part(w,'name')}>{event.title}</strong>
           </button>
         {/each}
