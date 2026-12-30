@@ -361,7 +361,7 @@
                 <section style={spacing(skin)} class="media panel"  aria-label="Spotify">
                   {#if player?.available&&player.artwork}<img style={part(skin,'cover')} class="cover"  alt="" src={player.artwork}/>{/if}
                   <div class="song" aria-live="polite">
-                    <strong style={part(skin,'title')} title={player?.title}>{mediaResult&&failed(mediaResult)?mediaResult.message||message[mediaResult.status]:player?.title?songTitle:player?.available?'No track playing':player?.open?'Start playback in Spotify':'Open Spotify to play music'}</strong>
+                    <strong style={(!player?.artwork||skin.parts?.cover?.hidden)&&skin.parts?.title?.hidden&&(!player?.artist||skin.parts?.artist?.hidden)&&skin.parts?.previous?.hidden&&skin.parts?.play?.hidden&&skin.parts?.next?.hidden?'':part(skin,'title')} title={player?.title}>{mediaResult&&failed(mediaResult)?mediaResult.message||message[mediaResult.status]:player?.title?songTitle:player?.available?'No track playing':player?.open?'Start playback in Spotify':'Open Spotify to play music'}</strong>
                     {#if player?.artist}<span style={part(skin,'artist')}>{player.artist}</span>{/if}
                   </div>
                   <div data-controls={skin.controlStyle} class="transport" style:--skip-back={mediaColors?.previous} style:--skip-forward={mediaColors?.next}
