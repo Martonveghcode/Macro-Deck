@@ -22,10 +22,12 @@
   <p>Match the line to 50 mm with a ruler on the same monitor as the deck.</p>
   <div class="scale"><div class="measure" style:width={pixels+'px'}>50 mm</div></div>
   <input aria-label="Ruler width" type="range" min="90" max="550" step="0.5" bind:value={pixels}/>
+  <p>Use 16:9 preview to fit a widescreen dashboard inside the browser window.</p>
   <div class="row">
     <small>On this monitor · {Math.round(target.width)} × {Math.round(target.height)} px</small>
     <div class="field-row">
       <button class="plain" disabled={!attached} onclick={()=>apply(false)}>Fit window</button>
+      <button class="plain" disabled={!attached} onclick={()=>post({type:'widescreen'})}>16:9 preview</button>
       <button class="subtle" disabled={!attached} onclick={()=>apply(true)}>Apply size</button>
     </div>
   </div>
