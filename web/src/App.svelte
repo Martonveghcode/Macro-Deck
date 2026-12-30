@@ -36,14 +36,14 @@
     if(lab)send({type:'tab',index:i})
     else tab=i
   }
-  let online=$state(false), locked=$state(false), preview=$state(false)
+  let online=$state(false), locked=$state(false), preview=$state(false), widescreen=$state(false)
   let pixels=$state(Number(localStorage.getItem('deck.ruler'))||200)
   let width=$state(window.innerWidth),height=$state(window.innerHeight)
   let preset=$state(screenKey(localStorage.getItem('deck.rulerDevice')))
   const target=$derived(calibratedSize(preset,pixels))
-  const ratio=$derived(preview?target.ratio:67/40)
+  const ratio=$derived(widescreen?16/9:preview?target.ratio:67/40)
   const fit=$derived(Math.min(width,height*ratio))
-  const size=$derived(preview?Math.min(fit,target.width):fit)
+  const size=$derived(widescreen?fit:preview?Math.min(fit,target.width):fit)
   let awake=$state(!document.hidden)
   let liveMedia=$state<Snapshot['media']>()
   const home=$derived(lab?.home||deck?.home)
@@ -165,10 +165,11 @@
     const m=e.data
     if(m.type==='ready')send({type:'panel',panel,selected,tab:active})
     if(m.type==='calibrate'){
-      pixels=m.pixels;preview=m.preview;preset=screenKey(m.preset)
+      pixels=m.pixels;preview=m.preview;widescreen=false;preset=screenKey(m.preset)
       localStorage.setItem('deck.ruler',String(pixels))
       localStorage.setItem('deck.rulerDevice',preset)
     }
+    if(m.type==='widescreen'){preview=true;widescreen=true}
     if(m.type==='preview'){
       if(!m.value.edit||lab?.grid!==m.value.grid||lab?.display.free!==m.value.display.free){
         drag=undefined;interim=undefined
@@ -381,6 +382,6 @@
     {/if}
   </main>
   {#if blocked}<button class="warning" onclick={()=>blocked=false}>Allow pop-ups for Macro Deck, then open Settings again.</button>{/if}
-  {#if preview && target.width>fit}<div class="warning">Scaled to fit · enlarge the window for physical size</div>{/if}
+  {#if preview && !widescreen && target.width>fit}<div class="warning">Scaled to fit · enlarge the window for physical size</div>{/if}
   {#if !online}<div class="warning" role="alert">Reconnecting…</div>{/if}
 {/if}

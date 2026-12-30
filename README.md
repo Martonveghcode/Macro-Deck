@@ -178,7 +178,7 @@ Spotify metadata and artwork come from Windows Global System Media Transport Con
 
 ## Physical preview
 
-Open **Settings → Appearance → Display calibration**. Hold a physical ruler to the screen and adjust the line to **50 mm**. Choose **Apply size**. Macro Deck calculates the width of an 8.7-inch diagonal at 67:40 from your measured pixels per millimetre. The calibration is stored for that browser origin. Repeat it after changing monitor, zoom or scaling. If the preview cannot fit, a warning appears and the deck shrinks to fit. Enlarge the window or use browser fullscreen for a true-size preview. Use **Fit window** to return. The target is landscape. The frontend measures the available viewport and aligns its local clock to minute boundaries.
+Open **Settings → Appearance → Display calibration**. Hold a physical ruler to the screen and adjust the line to **50 mm**. Choose **Apply size**. Macro Deck calculates the width of an 8.7-inch diagonal at 67:40 from your measured pixels per millimetre. The calibration is stored for that browser origin. Repeat it after changing monitor, zoom or scaling. If the preview cannot fit, a warning appears and the deck shrinks to fit. Enlarge the window or use browser fullscreen for a true-size preview. Choose **16:9 preview** to fit a widescreen dashboard inside the browser window without a ruler. Use **Fit window** to return. The target is landscape. The frontend measures the available viewport and aligns its local clock to minute boundaries.
 
 ## JSON reference
 
