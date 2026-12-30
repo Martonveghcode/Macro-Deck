@@ -148,7 +148,10 @@ try {
           let seq=0
           send(++seq,'media',{open:false,available:false})
           const sample=document.createElement('canvas').toDataURL()
-          window.emitPlayback=playback=>send(++seq,'media',{open:playback!=='closed',available:true,playback,title:'Test track',artist:'Test artist',artwork:sample})
+          window.emitPlayback=(playback,artwork=sample)=>send(++seq,'media',{open:playback!=='closed',available:true,playback,title:'Test track',artist:'Test artist',artwork})
+          const updateSpotify=parts=>{display.tiles.at(-1).parts=parts;send(++seq,'snapshot',{display,profile:'Fixture',live:true,slots:[{label:'Example',id:'example',icon:'app'},...Array(15).fill(null)],results:{},home:{enabled:true,hidden:[],order:[],presets:[]},connection:{status:'connected',devices}})}
+          window.hideSpotifyText=()=>updateSpotify({title:{hidden:true},artist:{hidden:true},previous:{hidden:true},play:{hidden:true},next:{hidden:true}})
+          window.showSpotifyControls=()=>updateSpotify({})
           window.emitResult=(id,status)=>send(++seq,'result',{run:1,id,status})
         }
       })
@@ -213,6 +216,12 @@ try {
   assert.notEqual(spotifyBox.width,replacement.width)
   assert.notEqual(spotifyBox.height,replacement.height)
   await media.getByText('Test artist').waitFor()
+  await media.evaluate(()=>{window.hideSpotifyText();window.emitPlayback('playing','')})
+  await media.getByText('Test track').waitFor({state:'visible'})
+  await media.evaluate(()=>window.emitPlayback('playing'))
+  await media.locator('.media img').waitFor()
+  // Restore visible controls for the transport checks.
+  await media.evaluate(()=>{window.showSpotifyControls()})
   for(const name of ['Previous track','Pause','Next track']){
     const completed=media.waitForResponse(r=>r.status()===202)
     await media.getByRole('button',{name,exact:true}).tap()
