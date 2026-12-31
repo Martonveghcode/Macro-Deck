@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "macro inbox",
+      "invocationName": "sky dive",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",

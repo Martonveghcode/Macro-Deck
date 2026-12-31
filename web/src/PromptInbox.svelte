@@ -40,8 +40,8 @@
       {:else}
         <div class="meta">Waiting for the first prompt</div>
         {#if $feed.alexa!=='disabled'}
-        <p>“Alexa, ask macro inbox to send hello from the kitchen.”</p>
-        <small>Or say “Alexa, open macro inbox” and wait for the question.</small>
+        <p>“Alexa, ask sky dive to send hello from the kitchen.”</p>
+        <small>Or say “Alexa, open sky dive” and wait for the question.</small>
         {:else}<p>Prompts sent from local apps will appear here.</p>{/if}
       {/if}
     </section>
