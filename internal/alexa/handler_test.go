@@ -82,7 +82,7 @@ func TestInteractionModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	language := model.InteractionModel.LanguageModel
-	if language.InvocationName != "sky dive" {
+	if language.InvocationName != "neon fox" {
 		t.Errorf("unexpected invocation %q", language.InvocationName)
 	}
 	seen := map[string]bool{}
@@ -209,7 +209,7 @@ func TestSignedRequest(t *testing.T) {
 	if len(texts) != 2 || texts[1] != "write hello from the kitchen" {
 		t.Fatal(texts)
 	}
-	// "Ask sky dive to open ..." supplies the first verb via the intent.
+	// "Ask neon fox to open ..." supplies the first verb via the intent.
 	// Keep the second verb in the slot and confirm without eliciting another turn.
 	openRequest := strings.NewReplacer("PromptIntent", "ForwardOpenIntent", `"id"`, `"id3"`,
 		"hello from the kitchen", "my browser and open YouTube in it").Replace(body)

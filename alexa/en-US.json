@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "sky dive",
+      "invocationName": "neon fox",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",

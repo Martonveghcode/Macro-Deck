@@ -1,4 +1,4 @@
-# Sky Dive
+# Neon Fox
 
 Macro Deck accepts plain text from the configured English (US and UK) Alexa skill. The inbox never executes a macro or connects to an AI. It holds the ten newest prompts in memory, newest first. Exiting Macro Deck clears them. Closing a browser window leaves the tray app running.
 
@@ -6,8 +6,8 @@ Macro Deck accepts plain text from the configured English (US and UK) Alexa skil
 
 1. Choose **Prompt inbox** from the tray. Local prompts work immediately. Voice input requires your own Alexa skill and relay as described below.
 2. Wait for **Alexa ready**. The first connection after sign-in can take a little time.
-3. Say the entire request in one sentence, for example “Alexa, ask sky dive to open my browser and open YouTube in it.” Expect “Sent to your computer.” The inbox receives “open my browser and open YouTube in it.”
-4. For any other opening, use “Alexa, ask sky dive to send [your prompt]” in one sentence. For example, “Alexa, ask sky dive to send blue skies over the mountains” delivers “blue skies over the mountains.” If you prefer a follow-up question, say “Alexa, open sky dive” by itself.
+3. Say the entire request in one sentence, for example “Alexa, ask neon fox to open my browser and open YouTube in it.” Expect “Sent to your computer.” The inbox receives “open my browser and open YouTube in it.”
+4. For any other opening, use “Alexa, ask neon fox to send [your prompt]” in one sentence. For example, “Alexa, ask neon fox to send blue skies over the mountains” delivers “blue skies over the mountains.” If you prefer a follow-up question, say “Alexa, open neon fox” by itself.
 5. For the compact widget, choose **Settings → Widgets → Add Prompt status** and save. Tap the widget to open history. It reflects the latest prompt.
 
 Alexa transcribes speech. The PC gets a slot value, so punctuation, capitalization, and numbers can change. [AMAZON.SearchQuery](https://developer.amazon.com/en-US/docs/alexa/custom-skills/slot-type-reference.html#amazonsearchquery) needs a carrier phrase for one-turn intent samples. “Send” introduces free text. For common openings like “write a list” or “open my notes”, the corresponding Forward intent restores the first word. If Alexa asks again, give the whole instruction after its question.
@@ -43,18 +43,18 @@ With **Display access** enabled and `shareOnLAN` true, other devices on that pri
 
 ## Alexa Developer Console
 
-The skill can keep the display name **My computer**. Its spoken invocation is **sky dive**.
+The skill can keep the display name **My computer**. Its spoken invocation is **neon fox**.
 
 - Create a custom skill in the [developer console](https://developer.amazon.com/alexa/console/ask). Copy its skill ID to the local settings below. Enable US English and add UK English if needed. Keep [en-US.json](en-US.json) as the shared source. In the US locale, use **Build → Interaction Model → JSON Editor**, save and build. [Amazon syncs the model to UK English](https://developer.amazon.com/en-US/docs/alexa/custom-skills/add-additional-locales-of-the-same-language-to-your-custom-skills.html) on each primary build.
 - In **Build → Endpoint**, select **HTTPS** and set the default region to `https://your-site.netlify.app/alexa`. Choose the certificate option for a subdomain covered by a trusted wildcard certificate. No additional regions or account linking are needed.
-- Under **Test**, select **Development** and **English (GB)** for a UK Echo or **English (US)** for the US model. Try `open sky dive` in the simulator without the wake word. The Echo must be linked to the same Amazon account. See [Amazon's testing guide](https://developer.amazon.com/en-US/docs/alexa/devconsole/test-your-skill.html).
-- If PC Commander requests account linking, Alexa has selected a different skill. Use the exact name **sky dive**. This skill does not ask for a website login or a connection code.
+- Under **Test**, select **Development** and **English (GB)** for a UK Echo or **English (US)** for the US model. Try `open neon fox` in the simulator without the wake word. The Echo must be linked to the same Amazon account. See [Amazon's testing guide](https://developer.amazon.com/en-US/docs/alexa/devconsole/test-your-skill.html).
+- If PC Commander requests account linking, Alexa has selected a different skill. Use the exact name **neon fox**. This skill does not ask for a website login or a connection code.
 
 ## If the simulator works and the Echo cannot find the skill
 
 1. In the Alexa app, check that the Echo is registered to the developer account. Check **Devices → your Echo → Settings → Language** separately from **More → Settings → Alexa on This Phone**. Each can use either English (United Kingdom) or English (United States). The two settings can differ.
 2. Go to **More → Skills & Games → Your Skills**. Swipe the filter row sideways to find **Dev**. In Alexa+, go through **More → Alexa+ Store → Browse Alexa Skills and Games** first. Look for **My computer** under **Dev**, then tap **Enable to Use** if offered. The development version is private and can be absent from public search.
-3. Say “Alexa, open sky dive” by itself. After Alexa asks for text, say “hello from my echo.” Only the reply should appear in the inbox. If the Echo cannot find it, check the last request in Alexa voice history for the words it heard. A different Amazon account needs separate access, for example through a private beta.
+3. Say “Alexa, open neon fox” by itself. After Alexa asks for text, say “hello from my echo.” Only the reply should appear in the inbox. If the Echo cannot find it, check the last request in Alexa voice history for the words it heard. A different Amazon account needs separate access, for example through a private beta.
 
 See Amazon's [device and phone testing instructions](https://developer.amazon.com/en-US/docs/alexa/test/test-your-skill-overview.html) and [invocation name guidance](https://developer.amazon.com/en-US/docs/alexa/custom-skills/choose-the-invocation-name-for-a-custom-skill.html).
 
@@ -64,7 +64,7 @@ The stable HTTPS address runs [the relay function](relay/functions/voice.mjs). N
 
 On the primary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), the PC verifies Amazon's original signed request. If the hostname stays unreachable for ten minutes, Macro Deck requests another one while the optional [localhost.run backup](https://localhost.run/docs/free-tier) stays available. It switches back only after a successful relay registration. Both services use temporary addresses and can be unavailable. The Alexa endpoint stays the same.
 
-On the backup, [the relay](relay/backup.mjs) verifies Amazon's original request with the ASK SDK and checks the skill ID and timestamp. It can answer “open sky dive” without waiting for the slower connection. When you send text, it forwards the request ID, timestamp, skill ID, intent and text with an HMAC-SHA256 tag. Macro Deck verifies the tag, skill and timestamp before accepting the message. Keep both the registration key and its SHA-256 digest secret. Older receivers continue to get the full signed envelope.
+On the backup, [the relay](relay/backup.mjs) verifies Amazon's original request with the ASK SDK and checks the skill ID and timestamp. It can answer “open neon fox” without waiting for the slower connection. When you send text, it forwards the request ID, timestamp, skill ID, intent and text with an HMAC-SHA256 tag. Macro Deck verifies the tag, skill and timestamp before accepting the message. Keep both the registration key and its SHA-256 digest secret. Older receivers continue to get the full signed envelope.
 
 Both routes enforce a 150-second timestamp tolerance, share duplicate detection and confirm delivery only after the PC accepts the text. If Alexa cannot confirm delivery, check history before repeating the instruction. A response timeout can happen after a message arrives. Neither tunnel exposes the editor or prompt history. See [Amazon's HTTPS requirements](https://developer.amazon.com/en-US/docs/alexa/custom-skills/host-a-custom-skill-as-a-web-service.html).
 
