@@ -79,12 +79,17 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 	}))
 	return s, nil
 }
+const contentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'"
+
 func dashboard(web fs.FS, editor bool) http.Handler {
 	static := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/prompt/demo" {
 			http.Redirect(w, r, "/prompt/inbox", http.StatusTemporaryRedirect)
 			return
+		}
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; media-src 'self' https://dagammla.gitlab.io/keep-silk-open/media.mp3")
 		}
 		if editor && r.URL.Path == "/settings" || r.URL.Path == "/prompt/inbox" {
 			r.URL.Path = "/"
@@ -118,7 +123,7 @@ func originGuard(host string, next http.Handler) http.Handler {
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
 		origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
 		if r.Host != host || (origin != "" && origin != "http://"+host) || (site != "" && site != "same-origin" && site != "none") {
 			http.Error(w, "forbidden", 403)
