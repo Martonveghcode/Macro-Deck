@@ -40,7 +40,7 @@ The [Alexa setup and API guide](alexa/README.md) includes the [English interacti
 3. Enter the eight digits and tap **Connect**. The code works once for up to ten minutes. Five incorrect entries invalidate it. Bookmark the address and allow cookies. One browser stays signed in for up to 90 days across restarts. Clearing cookies, using private browsing or changing the PC address can require pairing again.
 4. Manage access from the PC. Pairing another browser replaces the previous one. **Turn off and forget** disconnects the display and closes the network listener.
 
-After opening or reloading the dashboard in Silk, tap the page once. Macro Deck plays silent audio in the background to help prevent Silk from going idle. Silk needs internet access to load the [Keep Silk Open audio](https://gitlab.com/DaGammla/keep-silk-open).
+Macro Deck automatically plays a tiny muted looping video on the Silk dashboard. Tap the page once after opening or reloading it to also start silent audio. Both methods help keep Silk active. The video loads from your PC, and the [Keep Silk Open audio](https://gitlab.com/DaGammla/keep-silk-open) needs internet access.
 
 If the page cannot load, check the address and port in Settings, keep Macro Deck running, and avoid guest Wi-Fi or network isolation. When the router changes the PC address, enable access again on the current address. If needed, run `scripts\display-firewall.ps1` and approve the Windows prompt. It allows only `outputs\MacroDeck.exe` on TCP 8768 from the local subnet on Private networks. Run it with `-Remove` to remove that rule. A different port requires a matching firewall rule.
 

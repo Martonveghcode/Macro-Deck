@@ -16,7 +16,7 @@ import (
 
 // Files nested under assets/backgrounds are deliberately excluded.
 //
-//go:embed web/dist/index.html web/dist/assets/*.js web/dist/assets/*.css
+//go:embed web/dist/index.html web/dist/assets/*.js web/dist/assets/*.css web/dist/assets/keepalive-*.mp4
 var web embed.FS
 
 //go:embed web/dist/backgrounds.json
