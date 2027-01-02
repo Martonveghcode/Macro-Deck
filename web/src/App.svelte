@@ -52,6 +52,10 @@
   const player=$derived(liveMedia)
   const songTitle=$derived(player?.title?.replace(/\s+[([](?:with |feat\.? |ft\.? |featuring ).+[)\]]$/i,'')||'No track playing')
   const playing=$derived(player?.playback==='playing')
+  $effect(()=>{
+    const state=player?.playback
+    if(player?.open||state)window.dispatchEvent(new Event('deck-playback'))
+  })
   const display=$derived(lab?.display||current?.display||defaults())
   const list=$derived(items(display))
   const arranging=$derived(!!lab?.widgetEdit||!!lab?.edit&&!lab?.grid)
@@ -336,7 +340,7 @@
           {const host=$derived(w.frame)}
           {const bare=$derived(floating(w))}
           {const builtin=$derived(w.kind==='clock'||w.kind==='spotify')}
-          <WidgetFrame tight={tightPanel(w)} frame={host} edit={arranging} selected={!!lab?.widgetEdit&&lab.widgetId===w.id} passive={!arranging&&(lab?.edit||w.kind==='clock')}
+          <WidgetFrame kind={w.kind} tight={tightPanel(w)} frame={host} edit={arranging} selected={!!lab?.widgetEdit&&lab.widgetId===w.id} passive={!arranging&&(lab?.edit||w.kind==='clock')}
             remove={()=>send({type:'widget',id:w.id,tab:active,remove:true})} label={title(w,list).toLowerCase()} select={()=>send({type:'widget',id:w.id,tab:active})}
             commit={frame=>{Object.assign(host,frame);send({type:'widget',id:w.id,tab:active,frame})}}>
             {#snippet children(frame)}

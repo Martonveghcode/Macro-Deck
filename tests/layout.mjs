@@ -1,3 +1,4 @@
+import { testSilk } from './silk.mjs'
 import { testWidgetUpdates } from './widget-updates.mjs'
 import { testCalendarPoll } from './calendar-poll.mjs'
 import { testWidgets } from './widgets.mjs'
@@ -35,6 +36,7 @@ try {
   }
   assert(link,'release server failed to start')
   browser=await chromium.launch()
+  await testSilk(browser,link)
   const ctx=await browser.newContext({hasTouch:true})
   const page=await ctx.newPage()
   const errors=[],rows=[]

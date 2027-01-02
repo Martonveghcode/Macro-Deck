@@ -10,20 +10,22 @@ export function stockColumns(options:StockOptions,width:number){
   return Math.min(options.symbols.length,options.columns||auto)
 }
 
-export function fitFrame(f:Frame):Frame{
-  const width=clamp(f.width,120,W),height=clamp(f.height,40,H)
+const standardMinimum={width:120,height:40}
+export const frameMinimum=(kind:Item['kind'])=>kind==='clockr'?{width:32,height:24}:standardMinimum
+export function fitFrame(f:Frame,min=standardMinimum):Frame{
+  const width=clamp(f.width,min.width,W),height=clamp(f.height,min.height,H)
   return {x:clamp(f.x,0,W-width),y:clamp(f.y,0,H-height),width,height}
 }
 
 export type Operation='move'|'nw'|'se'|'ne'|'sw'
-export function resizeFrame(f:Frame,op:Operation,dx:number,dy:number,used?:{width:number,height:number}):Frame{
+export function resizeFrame(f:Frame,op:Operation,dx:number,dy:number,used?:{width:number,height:number},min=standardMinimum):Frame{
   if(op==='move'&&used)return {...f,x:clamp(f.x+dx,0,W-used.width),y:clamp(f.y+dy,used.height-f.height,H-f.height)}
-  if(op==='move')return fitFrame({...f,x:f.x+dx,y:f.y+dy})
+  if(op==='move')return fitFrame({...f,x:f.x+dx,y:f.y+dy},min)
   const left=op.endsWith('w'),top=op.startsWith('n')
-  const x=left?clamp(f.x+dx,Math.max(0,f.x+f.width-W),f.x+f.width-120):f.x
-  const y=top?clamp(f.y+dy,used?f.y+f.height-H:0,f.y+f.height-40):f.y
-  const width=left?f.width+f.x-x:clamp(f.width+dx,120,used?W:W-x)
-  const height=top?f.height+f.y-y:clamp(f.height+dy,Math.max(40,1-y),Math.min(H,H-y))
+  const x=left?clamp(f.x+dx,Math.max(0,f.x+f.width-W),f.x+f.width-min.width):f.x
+  const y=top?clamp(f.y+dy,used?f.y+f.height-H:0,f.y+f.height-min.height):f.y
+  const width=left?f.width+f.x-x:clamp(f.width+dx,min.width,used?W:W-x)
+  const height=top?f.height+f.y-y:clamp(f.height+dy,Math.max(min.height,1-y),Math.min(H,H-y))
   return {x,y,width,height}
 }
 
@@ -44,7 +46,7 @@ export function position(t:Tab,width:number,height:number,except?:string):Frame{
     const f={x,y,width,height}
     if(!blocks.some(b=>overlap(f,b)))return f
   }
-  return fitFrame({x:W-width,y:0,width,height})
+  return {x:W-width,y:0,width,height}
 }
 
 export function newStocks(t:Tab):Widget{
@@ -85,10 +87,10 @@ export function floating(w:Item){
   return w.kind!=='clock'&&w.kind!=='spotify'?!!w.transparent:w.frame.surface==='transparent'
 }
 export function tightPanel(w:Item){
-  return floating(w)&&['clock','spotify','stocks','mic','battery','usage'].includes(w.kind)
+  return floating(w)&&['clock','spotify','stocks','mic','battery','usage','clockr'].includes(w.kind)
 }
 export function setFloating(w:Item,on:boolean){
-  if(!on)Object.assign(w.frame,fitFrame(w.frame))
+  if(!on)Object.assign(w.frame,fitFrame(w.frame,frameMinimum(w.kind)))
   if(w.kind!=='clock'&&w.kind!=='spotify')w.transparent=on
   else if(on){
     if(w.frame.surface&&w.frame.surface!=='transparent')w.frame.fill=w.frame.surface

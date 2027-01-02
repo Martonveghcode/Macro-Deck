@@ -40,23 +40,25 @@
   }
 </script>
 
-<button class={['panel clockr',{compact:frame.height<70}]} style={spacing(w)} style:--tone={colors[w.timerAction]}
+<button class={['panel clockr',{compact:w.transparent||frame.height<70,responding:!!feedback}]} style={spacing(w)} style:--tone={colors[w.timerAction]}
   aria-label={'ClockR '+timerActions[w.timerAction]} title={feedback||label} disabled={disabled||busy} onclick={press}>
   {#if feedback}
     <strong aria-live="polite" class={{warn:failed||confirm!=='0'}}>{feedback}</strong>
-  {:else}
-    <i style={part(w,'icon')}><Glyph value={w.parts?.icon}><Icon fill={w.timerAction==='delete'?'none':'currentColor'}/></Glyph></i>
-    <span style={part(w,'label')}>{label}</span>
   {/if}
+  <i style={part(w,'icon')}><Glyph value={w.parts?.icon}><Icon fill={w.timerAction==='delete'?'none':'currentColor'}/></Glyph></i>
+  <span style={part(w,'label')}>{label}</span>
 </button>
 
 <style>
-  .clockr{align-items:center;justify-content:center;gap:.32em;padding:.2em;color:var(--text);cursor:pointer}
+  .clockr{position:relative;align-items:center;justify-content:center;gap:.32em;padding:.2em;color:var(--text);cursor:pointer}
   .compact{flex-direction:row}
   i{display:flex;color:var(--tone)}
   i :global(svg){width:1.26em;height:1.26em}
   span{font-size:.84em;font-weight:600;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  strong{font-size:.72em;line-height:1.1;color:#75e4b7;overflow-wrap:anywhere;white-space:normal}
+  .responding :is(i,span){visibility:hidden}
+  strong{position:absolute;inset:0;display:grid;place-items:center;font-size:.72em;line-height:1.1;color:#75e4b7;overflow-wrap:anywhere;white-space:normal}
+  :global(.bare) .clockr.responding{overflow:visible}
+  :global(.bare) .clockr strong{inset:auto;width:max-content;max-width:10em;background:var(--inset);padding:.12em .3em;border-radius:.25em;pointer-events:none}
   .warn{color:var(--danger)}
   .clockr:active{filter:brightness(1.3)}
 </style>

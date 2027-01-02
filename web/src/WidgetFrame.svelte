@@ -1,11 +1,13 @@
 <script lang="ts">
   import {X} from '@lucide/svelte'
   import type {Snippet} from 'svelte'
-  import {W,H,type Frame} from './model'
-  import {resizeFrame,type Operation} from './widgets'
-  let {frame,tight=false,selected=false,edit=false,passive=false,label,select,commit,remove,children}:{
-    frame:Frame,tight?:boolean,remove?:()=>void,selected?:boolean,edit?:boolean,passive?:boolean,label:string,select:()=>void,commit:(value:Frame)=>void,children:Snippet<[Frame]>
+  import {W,H,type Frame,type Item} from './model'
+  import {frameMinimum,resizeFrame,type Operation} from './widgets'
+  let {frame,kind,tight=false,selected=false,edit=false,passive=false,label,select,commit,remove,children}:{
+    frame:Frame,kind:Item['kind'],tight?:boolean,remove?:()=>void,selected?:boolean,edit?:boolean,passive?:boolean,label:string,select:()=>void,commit:(value:Frame)=>void,children:Snippet<[Frame]>
   }=$props()
+  const minimum=$derived(frameMinimum(kind))
+  const fitControl=$derived(kind==='clockr'&&tight)
   let root:HTMLElement
   let measured=$state.raw<{width:number,height:number}>()
   // Floating widgets have intrinsic, changing dimensions. Measure
@@ -23,7 +25,7 @@
         root.style.removeProperty('--used-h')
         return
       }
-      const scale=Math.min(1,root.clientWidth/width,root.clientHeight/height)
+      const scale=Math.min(fitControl?Infinity:1,root.clientWidth/width,root.clientHeight/height)
       const board=root.parentElement!.getBoundingClientRect()
       measured={width:Math.min(W,Math.ceil(width*scale*W/board.width)),height:Math.min(H,Math.ceil(height*scale*H/board.height))}
       panel.style.setProperty('--fit',String(scale))
@@ -45,21 +47,37 @@
   let interim=$state.raw<Frame>()
   const rect=$derived.by(()=>{
     const f=interim||frame
-    return tight&&measured?resizeFrame(f,'move',0,0,measured):f
+    return tight&&measured?resizeFrame(f,'move',0,0,measured,minimum):f
   })
+  // Start the drag at the visible edges, even if a saved floating frame
+  // has spare room. Keep the opposite corner anchored as the control scales.
+  function initialFrame(op:Operation):Frame{
+    if(!fitControl||!measured||op==='move')return {x:rect.x,y:rect.y,width:rect.width,height:rect.height}
+    return {x:rect.x,y:rect.y+rect.height-measured.height,...measured}
+  }
+  function resize(f:Frame,op:Operation,dx:number,dy:number){
+    if(fitControl&&op!=='move'){
+      const dw=op.endsWith('w')?-dx:dx,dh=op.startsWith('n')?-dy:dy
+      const factor=Math.max(minimum.width/f.width,minimum.height/f.height,
+        1+(Math.abs(dw)>=Math.abs(dh)?dw/f.width:dh/f.height))
+      dx=(op.endsWith('w')?-1:1)*f.width*(factor-1)
+      dy=(op.startsWith('n')?-1:1)*f.height*(factor-1)
+    }
+    return resizeFrame(f,op,dx,dy,measured,minimum)
+  }
   function start(e:PointerEvent,op:Operation){
     if(drag||e.button!==0)return
     e.preventDefault()
     ;(e.currentTarget as HTMLElement).focus({preventScroll:true})
     const area=root.parentElement!.getBoundingClientRect()
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag={id:e.pointerId,op,x:e.clientX,y:e.clientY,scaleX:W/area.width,scaleY:H/area.height,initial:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}}
+    drag={id:e.pointerId,op,x:e.clientX,y:e.clientY,scaleX:W/area.width,scaleY:H/area.height,initial:initialFrame(op)}
     select()
   }
   function move(e:PointerEvent){
     if(e.pointerId!==drag?.id)return
     const {initial,op,x,y,scaleX,scaleY}=drag
-    interim=resizeFrame(initial,op,(e.clientX-x)*scaleX,(e.clientY-y)*scaleY,measured)
+    interim=resize(initial,op,(e.clientX-x)*scaleX,(e.clientY-y)*scaleY)
   }
   function finish(e:PointerEvent){
     if(e.pointerId!==drag?.id)return
@@ -73,11 +91,11 @@
     if(!dx&&!dy)return
     e.preventDefault()
     const step=e.shiftKey?10:1
-    commit(resizeFrame(rect,op,dx*step,dy*step,measured))
+    commit(resize(initialFrame(op),op,dx*step,dy*step))
   }
   const corners=[['nw','top left'],['ne','top right'],['sw','bottom left'],['se','bottom right']] as const
 </script>
-<div class={['widget-frame',{selected,edit,passive,tight}]} bind:this={root} style:left={rect.x/W*100+'%'} style:top={rect.y/H*100+'%'}
+<div class={['widget-frame',{selected,edit,passive,tight,fitControl}]} bind:this={root} style:left={rect.x/W*100+'%'} style:top={rect.y/H*100+'%'}
   style:width={rect.width/W*100+'%'} style:height={rect.height/H*100+'%'}>
   {@render children(rect)}
   {#if edit}
@@ -111,6 +129,8 @@
   .grab{inset:0;cursor:grab}
   .grab:active{cursor:grabbing}
   .widget-frame .corner{height:clamp(16px,1.18em,26px);width:clamp(16px,1.18em,26px);border:2px solid var(--inset);border-radius:50%;background:var(--highlight);cursor:nwse-resize}
+  .fitControl .corner{width:min(16px,35%);height:min(16px,46%);border-width:1px}
+  .fitControl .remove{top:auto;bottom:100%;right:0}
   .nw,.ne{top:0}
   .sw,.se{bottom:0}
   .nw,.sw{left:0}

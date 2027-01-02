@@ -5,7 +5,7 @@
   import NewsSettings from './NewsSettings.svelte'
   import Parts from './Parts.svelte'
   import DeviceSettings from './DeviceSettings.svelte'
-  import {labels,newStocks,fitFrame,occupied,position,widgetId,stockColumns,items,removeWidget,replacementFor,enabled,panel,floating,tightPanel,setFloating,fill,radius,title} from './widgets'
+  import {labels,newStocks,frameMinimum,fitFrame,occupied,position,widgetId,stockColumns,items,removeWidget,replacementFor,enabled,panel,floating,tightPanel,setFloating,fill,radius,title} from './widgets'
   import WidgetFrame from './WidgetFrame.svelte'
   import MarketSettings from './MarketSettings.svelte'
   import ClockSettings from './ClockSettings.svelte'
@@ -15,6 +15,7 @@
   const active=$derived(list.find(w=>w.id===selected)||list[0])
   const replacement=$derived(replacementFor(d,active.id))
   const frame=$derived(active.frame)
+  const minimum=$derived(frameMinimum(active.kind))
   const style=$derived(panel(active))
   const blocks=$derived(occupied(current,replacement||active.id))
   const covered=$derived(blocks.some(b=>overlap(b,frame)))
@@ -95,7 +96,7 @@
       else panel(target).hidden=false
       if(create){
         const {x,y,height}=owner.frame
-        Object.assign(target.frame,fitFrame({...target.frame,x,y:y+height-target.frame.height}))
+        Object.assign(target.frame,fitFrame({...target.frame,x,y:y+height-target.frame.height},frameMinimum(target.kind)))
       }
     }
     if(value){
@@ -111,7 +112,7 @@
     const value=input.valueAsNumber
     if(Number.isFinite(value)){
       if(tightPanel(active)&&(key==='width'||key==='height')){
-        const next=fitFrame({...frame,[key]:value})
+        const next=fitFrame({...frame,[key]:value},minimum)
         if(key==='height')frame.y+=frame.height-next.height
         frame[key]=next[key]
         input.value=String(frame[key])
@@ -123,9 +124,9 @@
         input.value=String(coordinate(frame,key))
         return
       }
-      const next=fitFrame({...frame,[key]:value})
+      const next=fitFrame({...frame,[key]:value},minimum)
       if(key==='y'||key==='height')next.y=H-next.height-(key==='y'?next.y:coordinate(frame,'y'))
-      Object.assign(frame,fitFrame(next))
+      Object.assign(frame,fitFrame(next,minimum))
     }
     input.value=String(coordinate(frame,key))
   }
@@ -265,7 +266,7 @@
       <div class="field-row">
         {#each ['width','height','x','y'] as key}
           {const k=$derived(key as keyof Frame)}
-          <label>{k[0].toUpperCase()+k.slice(1)}<input type="number" min={k==='width'?120:k==='height'?40:0} max={k==='width'?W:k==='height'?H:k==='x'?W-(tightPanel(active)?1:frame.width):H-(tightPanel(active)?1:frame.height)}
+          <label>{k[0].toUpperCase()+k.slice(1)}<input type="number" min={k==='width'?minimum.width:k==='height'?minimum.height:0} max={k==='width'?W:k==='height'?H:k==='x'?W-(tightPanel(active)?1:frame.width):H-(tightPanel(active)?1:frame.height)}
             value={coordinate(frame,k)} onchange={e=>setNumber(k,e)}/></label>
         {/each}
       </div>
@@ -301,7 +302,7 @@
           {#each blocks as f}
             <i style:left={f.x/W*100+'%'} style:top={f.y/H*100+'%'} style:width={f.width/W*100+'%'} style:height={f.height/H*100+'%'}></i>
           {/each}
-          <WidgetFrame {frame} edit selected label="preview" select={()=>{}} commit={f=>Object.assign(frame,f)}>
+          <WidgetFrame {frame} kind={active.kind} edit selected label="preview" select={()=>{}} commit={f=>Object.assign(frame,f)}>
             <span>{title(active,list)}</span>
           </WidgetFrame>
         </div>

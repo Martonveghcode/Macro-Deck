@@ -378,6 +378,39 @@ export async function testWidgets(ctx,link,path){
   await page.locator('[aria-label="News output"]').getByText(/Dry run/).waitFor()
   assert.deepEqual(actions,[])
   assert.deepEqual(errors,[])
+  const timerPopup=page.waitForEvent('popup')
+  await button(page,'Settings').click()
+  const timerEditor=await timerPopup
+  await timerEditor.route('**/api/clockr/projects',r=>r.fulfill({json:[]}))
+  await button(timerEditor,'Widgets').click()
+  await button(timerEditor,'Add ClockR').click()
+  await timerEditor.getByLabel('ClockR action').selectOption('delete')
+  await timerEditor.getByLabel('Floating',{exact:true}).check()
+  const timerBox=page.locator('.widget-frame.selected:has(.clockr)')
+  const sizeField=async(name,value)=>{
+    const input=timerEditor.getByLabel(name,{exact:true})
+    await input.fill(String(value))
+    await input.press('Tab')
+  }
+  await sizeField('Width',100)
+  await sizeField('Height',52)
+  await timerBox.locator('.bounds').waitFor()
+  async function measure(){
+    await page.waitForTimeout(120)
+    const b=await timerBox.locator('.bounds').boundingBox()
+    const c=await timerBox.locator('.clockr').boundingBox()
+    for(const key of Object.keys(b))assert(Math.abs(b[key]-c[key])<1.6,key)
+    return b
+  }
+  const beforeResize=await measure()
+  const corner=await timerBox.locator('.se').boundingBox()
+  await page.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2)
+  await page.mouse.down()
+  await page.mouse.move(corner.x+corner.width/2-14,corner.y+corner.height/2-3,{steps:5})
+  await page.mouse.up()
+  const afterResize=await measure()
+  assert(afterResize.width<beforeResize.width-8)
+  await timerEditor.close()
   await page.close()
   console.log('Passed opt-in widgets, dry-run audio, element customization, icons, calendar ranges, usage, schedules and rotation')
 }

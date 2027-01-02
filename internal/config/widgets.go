@@ -144,7 +144,12 @@ func (v Display) validateWidgets() error {
 	}
 	for _, w := range v.Widgets {
 		f := w.Frame
-		if !w.PanelStyle.valid() || !validID.MatchString(w.ID) || ids[w.ID] || !validBounds(f, 120, 40, w.Transparent && (w.Kind == "stocks" || w.Kind == "mic" || w.Kind == "battery" || w.Kind == "usage")) {
+		minWidth, minHeight := 120, 40
+		if w.Kind == "clockr" {
+			minWidth, minHeight = 32, 24
+		}
+		tight := w.Transparent && (w.Kind == "clockr" || w.Kind == "stocks" || w.Kind == "mic" || w.Kind == "battery" || w.Kind == "usage")
+		if !w.PanelStyle.valid() || !validID.MatchString(w.ID) || ids[w.ID] || !validBounds(f, minWidth, minHeight, tight) {
 			return errors.New("invalid widget identifier or position")
 		}
 		ids[w.ID] = true

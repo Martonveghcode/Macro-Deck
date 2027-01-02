@@ -98,7 +98,7 @@ func dashboard(web fs.FS, editor bool) http.Handler {
 			return
 		}
 		if r.URL.Path == "/" {
-			w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; media-src 'self' https://dagammla.gitlab.io/keep-silk-open/media.mp3")
+			w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; media-src 'self' blob:")
 		}
 		if editor && r.URL.Path == "/settings" || r.URL.Path == "/prompt/inbox" {
 			r.URL.Path = "/"
