@@ -32,7 +32,7 @@
     </label>
     <button class="plain" onclick={()=>refresh++}>Refresh projects</button>
   </div>
-  <small>{w.timerAction==='start'?'Starts a new timer or resumes the paused timer. Choose a project here or on Stop to save entries.':'Saves the current timer. The fallback applies only if no project is set. Stopping a work block can start the next one.'}</small>
+  <small>{w.timerAction==='start'?'Starts a new timer or resumes the paused timer. You can choose a project later in Save time.':'Opens Save time on your PC, even from the tray. The fallback fills in a missing project. Stopping a work block can start the next one.'}</small>
 {:else if w.timerAction==='delete'}
   <small>Tap twice within four seconds to discard the current manual timer.</small>
 {:else}

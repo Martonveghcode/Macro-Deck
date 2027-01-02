@@ -31,7 +31,7 @@ Open ClockR on its default local port 8765. In **Settings → Widgets → Add Cl
 
 - **Start** starts a timer with the selected project or resumes the paused timer.
 - **Pause** pauses the current timer.
-- **Stop** saves a manual timer. Choose a project on Start or set a fallback on Stop. Stopping an automatic timer or work block uses ClockR's dedicated stop action, which can advance the work queue.
+- **Stop** freezes a manual timer and opens ClockR's Save time dialog on your PC, even from the tray. Choose a project there and confirm to save. Requires ClockR with the `/window/save-time/open` API. Stopping an automatic timer or work block uses ClockR's dedicated stop action, which can advance the work queue.
 - **Delete** discards the current manual timer after a second tap within four seconds.
 
 ## Alexa prompt inbox

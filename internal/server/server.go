@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -25,12 +26,13 @@ type Engine interface {
 	Cancel(string, uint64) bool
 }
 type Server struct {
-	http     *http.Server
-	listener net.Listener
-	store    *state.Store
-	engine   Engine
-	key      string
-	host     string
+	http      *http.Server
+	listener  net.Listener
+	store     *state.Store
+	engine    Engine
+	key       string
+	host      string
+	uiVersion string
 	serverMetrics
 	stop         context.CancelFunc
 	remote       *remoteDeck
@@ -46,6 +48,12 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Server{store: store, engine: engine, key: rand.Text(), host: ln.Addr().String(), stop: stop}
 	s.listener = s.instrument(ln)
+	// The entry page references the content-hashed dashboard assets.
+	if web != nil {
+		if index, err := fs.ReadFile(web, "index.html"); err == nil {
+			s.uiVersion = fmt.Sprintf("%x", sha256.Sum256(index))
+		}
+	}
 	s.prompts = newInbox()
 	mux := http.NewServeMux()
 	for _, ed := range editors {
@@ -79,6 +87,7 @@ func Listen(port int, web fs.FS, store *state.Store, engine Engine, editors ...*
 	}))
 	return s, nil
 }
+
 const contentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'"
 
 func dashboard(web fs.FS, editor bool) http.Handler {
@@ -210,6 +219,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer unsubscribe()
 	w.Header().Set("Content-Type", "text/event-stream")
+	if s.uiVersion != "" {
+		w.Header().Set("X-Deck-UI", s.uiVersion)
+	}
 	rc := http.NewResponseController(w)
 	for {
 		select {

@@ -52,6 +52,7 @@ export function connect(receive: (event: Update) => void, offline: (locked: bool
   const controller = new AbortController()
   let retry: ReturnType<typeof setTimeout>
   let delay = 500
+  let dashboardVersion = ''
   function resume() {
     if(document.hidden)return
     document.removeEventListener('visibilitychange',resume)
@@ -68,6 +69,16 @@ export function connect(receive: (event: Update) => void, offline: (locked: bool
       const res = await fetch('/api/'+path, { headers, signal: controller.signal })
       if (res.status === 401) return offline(true)
       if (!res.ok || !res.body) throw new Error('Stream unavailable')
+      // Silk can keep an old renderer open across PC app upgrades.
+      if (remote && path === 'events') {
+        const version = res.headers.get('X-Deck-UI')
+        if (version && dashboardVersion && version !== dashboardVersion) {
+          controller.abort()
+          location.reload()
+          return
+        }
+        if (version) dashboardVersion = version
+      }
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''

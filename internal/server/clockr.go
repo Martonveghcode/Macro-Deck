@@ -191,11 +191,12 @@ func runClockr(ctx context.Context, base string, b config.Widget, confirm string
 					}
 				}
 			}
-			if action == "stop" && t.ProjectID == 0 {
-				if b.ProjectID == 0 {
-					return result, errors.New("Choose a project in ClockR")
+			if action == "stop" {
+				if t.ProjectID == 0 && b.ProjectID > 0 {
+					payload["project_id"] = b.ProjectID
 				}
-				payload["project_id"] = b.ProjectID
+				result.Message = "Save on PC"
+				return result, clockrRequest(ctx, base, "POST", "/window/save-time/open", payload, nil)
 			}
 			result.Message = "Stopped"
 		case "delete":
