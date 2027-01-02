@@ -57,6 +57,10 @@ func (w Widget) validateKind() error {
 		return errors.New("incompatible widget options")
 	}
 	switch w.Kind {
+	case "clockr":
+		if !slices.Contains([]string{"start", "pause", "stop", "delete"}, w.TimerAction) || w.ProjectID < 0 {
+			return errors.New("invalid ClockR action or project")
+		}
 	case "system":
 		m := w.Monitor
 		if m == nil || len(m.Metrics) == 0 || !slices.Contains([]string{"numbers", "chart", "both"}, m.Mode) || m.Seconds < 1 || m.Seconds > 60 || m.History < 5 || m.History > 300 || m.Columns < 1 || m.Columns > 6 {

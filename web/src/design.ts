@@ -11,6 +11,7 @@ export const parts={
   clock:{dial:'Analog face',time:'Digital time',date:'Date',minutes:'Minute digits'},
   spotify:{cover:'Album art',title:'Track title',artist:'Artist',previous:'Previous',play:'Play and pause',pause:'Pause override',next:'Next'},
   tasks:{title:'List title',task:'Task row',name:'Task title',date:'Due date'},
+  clockr:{icon:'Action icon',label:'Button label'},
   prompt:{icon:'Voice icon',status:'Delivery status',text:'Latest prompt',time:'Time received'},
   calendar:{icon:'Calendar icon',title:'Period label',day:'Day heading',time:'Event time',name:'Event title',location:'Location',event:'Event box'},
   system:{label:'Metric labels',value:'Numbers',chart:'Charts',cell:'Metric boxes',cpu:'CPU',memory:'Memory',gpu:'GPU',vram:'VRAM',down:'Download',up:'Upload'},

@@ -18,6 +18,7 @@ import (
 )
 
 type Editor struct {
+	clockrMu   sync.Mutex
 	devices    devices
 	calendar   calendarFeed
 	google     googleService

@@ -102,8 +102,10 @@ export function radius(w:Item,d:Display){
   const shape='shape' in w.frame?w.frame.shape:''
   return panel(w).radius??(shape==='square'?0:shape==='round'?38:shape==='pill'||shape==='circle'?180:shape?d.radius:12)
 }
-export const labels={prompt:'Prompt status',clock:'Clock',spotify:'Spotify',news:'News',output:'Output',stocks:'Stocks',system:'System',calendar:'Calendar',tasks:'Google Tasks',mic:'Microphone',volume:'Volume',battery:'Battery',usage:'Codex'}
+export const timerActions={start:'Start',stop:'Stop',pause:'Pause',delete:'Delete'}
+export const labels={clockr:'ClockR',prompt:'Prompt status',clock:'Clock',spotify:'Spotify',news:'News',output:'Output',stocks:'Stocks',system:'System',calendar:'Calendar',tasks:'Google Tasks',mic:'Microphone',volume:'Volume',battery:'Battery',usage:'Codex'}
 export function title(w:Item,list:Item[]){
+  if(w.kind==='clockr')return 'ClockR · '+(w.title?.trim()||timerActions[w.timerAction])
   if(w.kind==='clock')return 'Clock'
   if(w.kind==='spotify')return 'Spotify'
   return labels[w.kind]+' '+(list.filter(i=>i.kind===w.kind).findIndex(i=>i.id===w.id)+1)

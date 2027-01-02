@@ -55,6 +55,8 @@ type Frame struct {
 }
 
 type Widget struct {
+	TimerAction string   `json:"timerAction,omitempty"`
+	ProjectID   int64    `json:"projectId,omitempty"`
 	HideSources bool     `json:"hideSources,omitempty"`
 	SiteCount   int      `json:"siteCount,omitempty"`
 	TaskLists   []string `json:"taskLists,omitempty"`

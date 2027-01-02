@@ -132,6 +132,10 @@ func (e *Editor) deviceRoutes(m *http.ServeMux, remote bool) {
 	}
 	m.HandleFunc("GET /api/device/calendar", calendar)
 	m.HandleFunc("POST /api/device/calendar", calendar)
+	if !remote {
+		m.HandleFunc("GET /api/clockr/projects", clockrProjects)
+	}
+	m.HandleFunc("POST /api/clockr/{tab}/{id}/{action}/{confirm}", e.clockrAction)
 	m.HandleFunc("POST /api/audio/{kind}/{value}", e.setAudio)
 }
 func (e *Editor) setAudio(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import {Play,Plus,ListChecks,ChartNoAxesCombined,Copy,Trash2,Move,Grid2X2,Rows3,Newspaper,RefreshCcw,Clock3,AudioLines,Monitor,Mic,Volume2,Battery,CalendarDays,ChartPie} from '@lucide/svelte'
+  import ClockRSettings from './ClockRSettings.svelte'
+  import {Timer,Play,Plus,ListChecks,ChartNoAxesCombined,Copy,Trash2,Move,Grid2X2,Rows3,Newspaper,RefreshCcw,Clock3,AudioLines,Monitor,Mic,Volume2,Battery,CalendarDays,ChartPie} from '@lucide/svelte'
   import {clone,overlap,W,H,type Deck,type Tab,type Widget,type Item,type Frame,type StockOptions} from './model'
   import NewsSettings from './NewsSettings.svelte'
   import Parts from './Parts.svelte'
@@ -18,7 +19,7 @@
   const blocks=$derived(occupied(current,replacement||active.id))
   const covered=$derived(blocks.some(b=>overlap(b,frame)))
   const mediaControls=[['previous','Previous track','#f0f6fc'],['next','Next track','#f0f6fc'],['play','Play / pause icon','#090e13'],['disc','Play button fill','#f8fafc']] as const
-  const extras=['prompt','system','mic','volume','calendar','tasks','battery','usage'] as const
+  const extras=['clockr','prompt','system','mic','volume','calendar','tasks','battery','usage'] as const
   const kinds=['clock','stocks','output','news',...extras] as const
   type Kind=typeof kinds[number]|'spotify'
   function add(kind:Kind){
@@ -43,6 +44,7 @@
       }
       case 'system':return append({id,kind,frame:frame(440,280),monitor:{metrics:['cpu','memory','gpu','vram','down','up'],seconds:2,history:45,columns:2,mode:'both'}})
       case 'mic':return append({id,kind,frame:frame(160,130)})
+      case 'clockr':return append({id,kind,frame:frame(140,90),timerAction:'start'})
       case 'prompt':return append({id,kind,frame:frame(230,74)})
       case 'volume':return append({id,kind,frame:frame(270,120),step:5})
       case 'battery':return append({id,kind,frame:frame(310,210)})
@@ -52,7 +54,7 @@
     }
   }
   const controlStyles=[["classic","Classic"],["circle","Circle"],["square","Square"],["glass","Glass"],["halo","Halo"],["satin","Satin"]] as const
-  const icons={prompt:AudioLines,tasks:ListChecks,output:Newspaper,system:Monitor,mic:Mic,volume:Volume2,battery:Battery,calendar:CalendarDays,usage:ChartPie,clock:Clock3,spotify:AudioLines,news:Newspaper,stocks:ChartNoAxesCombined}
+  const icons={clockr:Timer,prompt:AudioLines,tasks:ListChecks,output:Newspaper,system:Monitor,mic:Mic,volume:Volume2,battery:Battery,calendar:CalendarDays,usage:ChartPie,clock:Clock3,spotify:AudioLines,news:Newspaper,stocks:ChartNoAxesCombined}
   function append(w:Widget){
     if(w.kind==='stocks')deck.markets??={symbols:[],minutes:30}
     d.widgets??=[]
@@ -218,6 +220,8 @@
       {#if !replacement}<label class="switcher">Show widget<input type="checkbox" checked={!style.hidden} onchange={e=>style.hidden=!e.currentTarget.checked}/></label>{/if}
       {#if active.kind==='news'}
         <NewsSettings widget={active} widgets={d.widgets||[]}/>
+      {:else if active.kind==='clockr'}
+        <ClockRSettings w={active}/>
       {:else if active.kind==='prompt'}
         <small>Shows the latest prompt and its delivery or task status. Tap the widget to see the last ten prompts.</small>
         <button class="subtle" onclick={()=>window.open('/prompt/inbox','prompt-inbox','popup=yes,width=530,height=700')}>Open prompt inbox</button>

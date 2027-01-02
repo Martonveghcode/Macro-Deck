@@ -5,6 +5,7 @@
   import Glyph from './Glyph.svelte'
   import {part,spacing,dayChoice} from './design'
   import Tasks from './Tasks.svelte'
+  import ClockR from './ClockR.svelte'
   import PromptStatus from './PromptStatus.svelte'
   import {items,visible,floating,tightPanel,fill,panel as widgetStyle,radius,title} from './widgets'
   import Stocks from './Stocks.svelte'
@@ -351,6 +352,8 @@
                   <News widget={w} widgets={display.widgets||[]} tab={active} disabled={!online||!!lab?.edit||!!lab?.widgetEdit}
                     test={!!lab?.test||!deck?.live} saved={!!current?.display?.widgets?.some(i=>i.kind==='news'&&w.kind==='news'&&i.id===w.id&&i.topic===w.topic&&i.model===w.model&&i.output===w.output&&i.hideSources===w.hideSources&&i.siteCount===w.siteCount)}/>
                   {/await}
+                {:else if w.kind==='clockr'}
+                  <ClockR {w} {frame} tab={active} disabled={!online||!!lab?.edit||!!lab?.widgetEdit} test={!!lab?.test||!deck?.live}/>
                 {:else if w.kind==='prompt'}
                   <PromptStatus {w} {frame}/>
                 {:else if w.kind==='tasks'}

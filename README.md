@@ -25,6 +25,15 @@ The EXE includes the dashboard, editor and default deck. It reads the matching b
 
 The PC editor listens on 127.0.0.1. New decks and imports use port 8768 and try 8769 if 8768 is busy. Existing profiles keep their saved port. Run `scripts\launch.ps1 -Open` for an immediate dashboard or pass `-Config` and a trusted JSON file. The executable accepts `-config PATH` and `-open=true`. Use `-tray=false` for a headless process. It prints a private dashboard link and exits when its redirected input pipe closes.
 
+## ClockR timer buttons
+
+Open ClockR on its default local port 8765. In **Settings → Widgets → Add ClockR**, choose one action per widget. Duplicate the button or add more to build a row. Each button has its own label, icon, colors, size and position. Save changes and enable live actions to control timers.
+
+- **Start** starts a timer with the selected project or resumes the paused timer.
+- **Pause** pauses the current timer.
+- **Stop** saves a manual timer. Choose a project on Start or set a fallback on Stop. Stopping an automatic timer or work block uses ClockR's dedicated stop action, which can advance the work queue.
+- **Delete** discards the current manual timer after a second tap within four seconds.
+
 ## Alexa prompt inbox
 
 Choose **Prompt inbox** from the tray menu. Local apps can send text immediately. For voice input, [configure your Alexa skill and relay](alexa/README.md) and wait for **Alexa ready**. A new tunnel can take a few minutes to connect. Say “Alexa, ask neon fox to open my browser and open YouTube in it” in one sentence. For free-form text, use “Alexa, ask neon fox to send [your prompt].” The skill acknowledges delivery with “Sent to your computer.” Macro Deck only receives the text.
